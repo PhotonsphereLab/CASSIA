@@ -71,6 +71,7 @@ CASSIA_cpp(
   growth_photo_coef = 1,
   needle_mass_in = 4.467638,
   Throughfall = 1,
+  no_trees = NULL,
   trenching_year = NA,
   nitrogen_balance = 25,
   nitrogen_change = FALSE,
@@ -486,6 +487,12 @@ override. Default \code{1} (no override).}
 \code{4.467638} (calibrated for Hyytiälä).}
 
 \item{Throughfall}{Numeric. Throughfall fraction. Default \code{1}.}
+
+\item{no_trees}{Numeric (whole number) or \code{NULL}. Stand density
+(trees per hectare), used to convert stand photosynthesis (g C m-2
+day-1) into photosynthesis per tree. \code{NULL} (default) keeps the
+previous site values: 1010, or 1044 for \code{site = "HF_China"}. Set it
+to run CASSIA at another stand density or site without editing the code.}
 
 \item{trenching_year}{Integer or \code{NA}. Year to apply trenching
 (mycorrhiza cut-off). Default \code{NA}.}

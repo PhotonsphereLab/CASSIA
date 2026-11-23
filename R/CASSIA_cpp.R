@@ -345,6 +345,11 @@
 #' @param needle_mass_in Numeric. Initial needle mass (kg C). Default
 #'   \code{4.467638} (calibrated for Hyytiälä).
 #' @param Throughfall Numeric. Throughfall fraction. Default \code{1}.
+#' @param no_trees Numeric (whole number) or \code{NULL}. Stand density
+#'   (trees per hectare), used to convert stand photosynthesis (g C m-2
+#'   day-1) into photosynthesis per tree. \code{NULL} (default) keeps the
+#'   previous site values: 1010, or 1044 for \code{site = "HF_China"}. Set it
+#'   to run CASSIA at another stand density or site without editing the code.
 #' @param trenching_year Integer or \code{NA}. Year to apply trenching
 #'   (mycorrhiza cut-off). Default \code{NA}.
 #' @param nitrogen_balance Numeric. Baseline nitrogen balance value.
@@ -541,6 +546,7 @@ CASSIA_cpp <- function(
     growth_photo_coef = 1,
     needle_mass_in = 4.467638,
     Throughfall = 1,
+    no_trees = NULL,
     trenching_year = NA,
 
     nitrogen_balance = 25,
@@ -565,8 +571,16 @@ CASSIA_cpp <- function(
   # Is the site is the known sites?
   validate_site(site)
 
-  no_trees = 1010
-  if (site == "HF_China") {no_trees = 1044}
+  # Stand density (trees per hectare): divides stand photosynthesis per tree in the C++ core.
+  # NULL keeps the previous site values (1010; 1044 for HF_China).
+  if (is.null(no_trees)) {
+    no_trees <- if (site == "HF_China") 1044 else 1010
+  }
+  if (!is.numeric(no_trees) || length(no_trees) != 1 || !is.finite(no_trees) || no_trees <= 0 ||
+      no_trees != round(no_trees)) {
+    stop("no_trees must be a single positive whole number (trees per hectare)")
+  }
+  no_trees <- as.integer(no_trees)
 
   # pipe_model_correction is a convenience OR, not a replacement: it can
   # only turn height_diameter_correction/root_leaf_correction/
