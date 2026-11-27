@@ -21,19 +21,31 @@
 #'   \code{Rain}, \code{CO2}, and \code{dates}.
 #' @param pPREL Numeric vector of PRELES parameters (same as
 #'   \code{CASSIA_cpp()}'s own \code{pPREL} argument).
+#' @param preles Logical - whether this \code{CASSIA_cpp()} call is actually
+#'   using PRELES as its photosynthesis model (its own \code{preles}
+#'   argument). Required, not inferred from column presence alone - see the
+#'   2026-11-27 bug note below.
 #' @return Numeric vector of length 365, daily gC/m2 GPP by day-of-year.
 #' @export
-build_gpp_ref <- function(weather, pPREL) {
-  # preles_gpp_series() needs PRELES's own weather columns - not guaranteed
-  # when CASSIA_cpp() is run with photosynthesis_as_input=TRUE or phydro=TRUE,
-  # whose weather objects carry a different column set (confirmed real,
-  # 2026-11-27: development_notebooks/leaf_mass_correction.Rmd's SPP/p-hydro
-  # comparison runs both lack PAR/VPD). Fall back to the original built-in
-  # GPP_ref (2009, package data) rather than erroring in those cases - this
-  # function only has a real site-specific weather series to build from in
-  # the preles=TRUE pathway anyway.
+build_gpp_ref <- function(weather, pPREL, preles) {
+  # Real bug, caught and fixed same-day (2026-11-27): this used to trigger
+  # whenever `weather` merely HAD PRELES's column names, regardless of
+  # whether PRELES was actually the active photosynthesis model for this
+  # call. weather_original (the SPP / photosynthesis_as_input=TRUE built-in
+  # dataset) happens to carry those same column names despite growth being
+  # driven by its own precomputed `P` column, not PRELES at all - so this
+  # function built a GPP_ref climatology from a photosynthesis mechanism
+  # that wasn't even running, mismatched against the real driver (`P`).
+  # That pushed LD_estim's S_GPP/S_GPP_ref ratio through a near-zero-
+  # denominator point that didn't align with when the real GPP was also
+  # near zero, confirmed to spike diameter growth to absurd levels (daily
+  # wall growth >200, ring width >300mm in 3 years - development_notebooks/
+  # phydro_version_comparison.Rmd's SPP/PRELES comparison plot). Gating on
+  # `preles` directly, not just column availability, fixes it: confirmed
+  # back to sensible values (max ring_width ~1.1mm) once this only builds
+  # for runs where PRELES is actually what's driving growth.
   required_cols <- c("PAR", "VPD", "fAPAR", "T", "Rain", "CO2")
-  if (!all(required_cols %in% names(weather))) {
+  if (!isTRUE(preles) || !all(required_cols %in% names(weather))) {
     return(GPP_ref)
   }
 
