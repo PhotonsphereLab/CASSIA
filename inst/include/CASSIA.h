@@ -241,6 +241,7 @@ photosynthesis_out preles_cpp(int day,
                               int CO2model);
 
 Rcpp::DataFrame preles_test(Rcpp::DataFrame weather);
+Rcpp::NumericVector preles_gpp_series(Rcpp::DataFrame weather, std::vector<double> pPREL);
 
 /*
  * Respiration

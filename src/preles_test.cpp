@@ -211,3 +211,66 @@ Rcpp::DataFrame preles_test(Rcpp::DataFrame weather) {
 
   return out_r;
 }
+
+// GPP_ref (used by LD_estim's diameter-growth GPP-scaling term, growth.cpp)
+// used to be a single hardcoded 2009 daily GPP curve, apparently fit for
+// Lettosuo but reused unchanged for every site and every simulated year
+// (data-raw/building_data.R:30-39) - a frozen, cross-site reference,
+// confirmed (2026-11-27) to be responsible for a real ~16% drag on
+// simulated diameter growth. Unlike preles_test() above (hardcoded,
+// site-generic PRELES parameters, kept as-is for that function's existing
+// diagnostic use), this runs PRELES with the REAL site-specific pPREL the
+// caller is actually using, over whatever weather they're actually
+// running, so the climatology it returns is self-consistent with that
+// specific run instead of borrowed from an unrelated site/year.
+// [[Rcpp::export]]
+Rcpp::NumericVector preles_gpp_series(Rcpp::DataFrame weather, std::vector<double> pPREL) {
+  std::vector<double> PAR = weather["PAR"];
+  std::vector<double> VPD = weather["VPD"];
+  std::vector<double> fAPAR = weather["fAPAR"];
+  std::vector<double> TAir = weather["T"];
+  std::vector<double> Precip  = weather["Rain"];
+  std::vector<double> CO2 = weather["CO2"];
+
+  p1 Site_par = make_p1(pPREL);
+  p2 GPP_par  = make_p2(pPREL);
+  p3 ET_par   = make_p3(pPREL);
+  p4 SnowRain_par = make_p4(pPREL);
+  p5 Initials_snow = make_p5(pPREL);
+
+  double LOGFLAG = 0;
+  int CO2Model = 1;
+
+  int n_days = PAR.size();
+  photosynthesis_out out;
+  std::vector<double> GPP_out(n_days);
+
+  double S_state = Initials_snow.S;
+
+  for (int day = 0; day < n_days; day++) {
+    if (day > 0) {
+      if (PAR[day] < -900) PAR[day] = PAR[day-1];
+      if (TAir[day] < -900) TAir[day] = TAir[day-1];
+      if (VPD[day] < 0 || VPD[day] > 6) VPD[day] = VPD[day-1];
+      if (Precip[day] <    0) Precip[day] = Precip[day-1] * 0.3;
+      if (CO2[day] < 0) CO2[day] = CO2[day-1];
+    }
+
+    double I = PAR[day];
+    double T = TAir[day];
+    double P = Precip[day];
+    double D = VPD[day];
+    double co2 = CO2[day];
+    double fapar = fAPAR[day];
+
+    double fS = fS_model(&S_state, T, GPP_par);
+
+    out = preles_cpp(day, day==0, I, T, P, D, co2, fapar, fS,
+                     Site_par, GPP_par, ET_par, SnowRain_par,
+                     Initials_snow, LOGFLAG, CO2Model);
+
+    GPP_out[day] = out.GPP;
+  }
+
+  return Rcpp::wrap(GPP_out);
+}

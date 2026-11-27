@@ -52,8 +52,13 @@
 #' @param site Site name for built-in parameterisations: \code{"Hyde"}
 #'   (Hyytiälä), \code{"Lettosuo"}, or \code{"HF_China"}. Add new sites by
 #'   extending the \code{parameters_p} dataframe.
-#' @param GPP_ref_in Reference GPP table used when \code{LN_estim = TRUE}.
-#'   Defaults to the built-in \code{GPP_ref}.
+#' @param GPP_ref_in Reference GPP table used by \code{LD_estim}'s
+#'   diameter-growth GPP-scaling term (and by \code{LN_estim}, if that's
+#'   enabled). Defaults to \code{\link{build_gpp_ref}(weather, pPREL)} - a
+#'   365-day climatology built from the real site-specific \code{pPREL}
+#'   run over the \code{weather} actually supplied to this call, rather
+#'   than a fixed reference borrowed from a different site/year. Pass your
+#'   own 365-length vector to override.
 #' @param ratio_sugar Numeric vector (length 4). Concentration difference ratios
 #'   between organs used in the sugar transfer model. Default
 #'   \code{c(11, 1/3, 11, 11)}.
@@ -427,7 +432,7 @@ CASSIA_cpp <- function(
     #####
     ## Parameters
     #####
-    GPP_ref_in = GPP_ref,
+    GPP_ref_in = build_gpp_ref(weather, pPREL),
 
     ratio_sugar = c(11, 1/3, 11, 11), # Determines the concentration difference between organs
     tau.myco = 3,
