@@ -93,12 +93,18 @@ parameters_p[20,] <- c(1, 1, 1) # HN0, initial needle lenght mm
 #### Diameter
 # Lettosuo: parameters_p from 2007, 2008 and 2009, L not correct!
 parameters_p[21,] <- c(-3.724083738, -3.5, -2.434161213) # sD0.Trad
-# Hyde LD0 (2026-11-27): was 1.293443902 - checked against Schiestl-Aalto
-# et al. (2015) Table 2, the paper's own Hyytiala-calibrated value (fit
-# against real 2009 xylogenesis microcore data): L_D0 = 1.793 cells/day,
-# ~39% higher. diameter_growth_coefficient (alpha_D = 1.6) already matched
-# the paper exactly and was left alone; only LD0 was off.
-parameters_p[22,] <- parameters_p[23,] <- c(1.793, 1.9, 2.9) # LD, LD0
+# Hyde LD0 (2026-11-27): was 1.293443902. First checked against
+# Schiestl-Aalto et al. (2015) Table 2 (L_D0 = 1.793 cells/day, fit
+# against real 2009 xylogenesis microcore data) and briefly set to that -
+# but Schiestl-Aalto et al. (2019) Table 3 explicitly revises this down
+# to 1.3, re-calibrated against real measured growth from the SAME site,
+# 2011-2015 (overlapping d_increment's own 2010-2015 core-drilling
+# window), as more reliable than the 2015 value. 1.3 is almost exactly
+# the original 1.293443902 here - the original value already reflected
+# the later, more validated calibration, not the superseded one.
+# diameter_growth_coefficient (alpha_D = 1.6, 2015 Table 2) was never
+# revised in the 2019 paper and was left alone.
+parameters_p[22,] <- parameters_p[23,] <- c(1.3, 1.9, 2.9) # LD, LD0
 parameters_p[24,] <- c(5.077004992, 5.2, 4.093829285) # sDc ## TODO: This value will change if the divers are set to specific values
 parameters_p[25,] <- c(NA, 8.8, NA) # sDc.T.count
 
