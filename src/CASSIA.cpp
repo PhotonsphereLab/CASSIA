@@ -178,6 +178,17 @@ Rcpp::List CASSIA_yearly(int start_year,
     repola_values.needle_mass = needle_mass_in / parameters.carbon_share;
   }
 
+  // common.m_N was previously a single fixed value read once from the
+  // parameter table (structures_read.cpp) and never updated - meaning
+  // growth.cpp's state.needles = common.m_N * state.GN * vigor_ratio never
+  // reflected the tree's growing crown size. m_N is really (needle count)
+  // x (mass per needle): m_N_tot (Repola, scales with D/H i.e. crown size)
+  // divided by n_length (one needle's fixed length) leaves the needle-count
+  // factor, with per-needle density left implicitly constant - confirmed
+  // (2026-11-27) this is the same formula repola.cpp's own (unused) m_N
+  // field already computes, just never wired through until now.
+  common.m_N = repola_values.m_N_tot / (parameters.n_age * parameters.n_length);
+
   // Seed leaf_mass_correction's accumulating pool (actual_growth.cpp) at
   // the tree's initial Repola prediction, scaled by (n_age-1)/n_age - NOT
   // the full N_repo. Day 0 represents the state BEFORE this year's growth
@@ -362,6 +373,10 @@ Rcpp::List CASSIA_yearly(int start_year,
       repola_values.m_N_tot = needle_mass_in;
       repola_values.needle_mass = needle_mass_in / parameters.carbon_share;
     }
+
+    // Refresh common.m_N each year from the current year's Repola target -
+    // see the day-0 setup above for why.
+    common.m_N = repola_values.m_N_tot / (parameters.n_age * parameters.n_length);
 
     /*
      * Days per year
