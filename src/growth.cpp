@@ -316,42 +316,30 @@ void growth(int day,
     state.C_N_year = makela_control_factor(N_repo, leaf_mass_max_last_year, parameters.tau_N);
     state.max_leaf_mass_running = 0.0;
 
-    // Freeze/reset for needle litter's own one-year-lagged normalizer
-    // (sum_degree_fL_running/last_year, function_structures.h).
-    if (state.sum_degree_fL_running > 1e-6) {
-      state.sum_degree_fL_last_year = state.sum_degree_fL_running;
-    }
-    state.sum_degree_fL_running = 0.0;
-
-    // Freeze last year's fS<0.5 crossing day (only if one was actually
-    // found - otherwise keep whatever the previous value was, same
-    // bootstrap-guard pattern as sum_degree_fL_last_year above), then
-    // set this year's skew-normal location from it. fS_cross_day_last_year
-    // is pre-seeded for the very first simulated year too (CASSIA.cpp,
-    // before the year loop starts, from a pre-pass over that year's own
-    // weather) - so in practice this is always > 0 by the time this
-    // first runs, and xi_litter is valid from day 1 of every year,
-    // without needing any special-casing here.
-    if (state.fS_crossed_this_year) {
-      state.fS_cross_day_last_year = state.fS_cross_day_this_year;
-    }
-    state.fS_crossed_this_year  = false;
-    state.fS_cross_day_this_year = -1.0;
-    state.xi_litter = (state.fS_cross_day_last_year > 0)
-                         ? state.fS_cross_day_last_year + parameters.xi_offset_litter
-                         : -1.0;
+    // xi_litter and sum_degree_fL_last_year (needle litter's skew-normal
+    // location/normalizer) are now set upstream in CASSIA.cpp, before this
+    // year's day loop even starts, by a pre-pass over this year's own
+    // weather - no lagged rollover needed here any more (2026-11-27).
 
     // Needle age cohorts: n_age age-classes (3 Hyde, 5 Vario). First ever
     // call seeds all of them evenly from this year's Repola target
     // (N_repo/n_age) - no real growth history exists yet to do otherwise,
     // same spirit as the other bootstrap guards above. Every later year:
-    // the oldest cohort (last element) is this year's shedding magnitude,
-    // read BEFORE shifting everyone else up one slot and inserting LAST
-    // year's actual real growth (out.culm_growth.needles, the same
+    // shift everyone up one slot FIRST, THEN read the oldest cohort (last
+    // element) as this year's shedding magnitude, THEN insert LAST year's
+    // actual real growth (out.culm_growth.needles, the same
     // cumulative-within-year tracker needles_accumulation below already
     // resets to 0 each day==0 - still holding LAST year's final total
     // here, since actual_growth.cpp's reset for THIS year hasn't run yet
     // today) as the new youngest cohort.
+    //
+    // Shift-then-read (not read-then-shift) matters: reading BEFORE the
+    // shift (as this used to) makes a value sit in the array for one
+    // extra annual cycle before it's ever actually read, so a cohort
+    // grown in year Y0 wasn't shed until year Y0+n_age+1 - a real 4-year
+    // lifespan with n_age=3, not the intended 3 (confirmed 2026-11-27 by
+    // reconciling needle_litter's annual total against needle_growth:
+    // matched to 1e-14 at a 4-year lag, not 3, before this fix).
     if (state.needle_cohort_mass.empty()) {
       state.needle_cohort_mass.assign(n_age_int, N_repo / parameters.n_age);
       // Read back from the cohort itself (same N_repo/n_age every slot,
@@ -362,13 +350,13 @@ void growth(int day,
       // own bootstrap gap below).
       state.needle_litter_magnitude_this_year = state.needle_cohort_mass.back();
     } else {
-      state.needle_litter_magnitude_this_year = state.needle_cohort_mass.back();
       int index_ref_year = days_gone + day - 1;
       if (index_ref_year < 0) index_ref_year = 0;
       double last_year_real_needle_growth = out.culm_growth.needles[index_ref_year];
       for (int i = n_age_int - 1; i > 0; --i) {
         state.needle_cohort_mass[i] = state.needle_cohort_mass[i - 1];
       }
+      state.needle_litter_magnitude_this_year = state.needle_cohort_mass.back();
       state.needle_cohort_mass[0] = last_year_real_needle_growth;
     }
   }

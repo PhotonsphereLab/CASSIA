@@ -172,22 +172,18 @@ struct growth_state {
   // fS^2-accumulator-plus-Makela-bell design (2026-11-10 notebook
   // comparison: validation RMSE 0.068 vs 0.153 for the old gated
   // mechanism - development_notebooks/leaf_mass_correction.Rmd Sect. 5.1).
-  // sum_degree_fL_running/last_year are the same one-year-lagged
-  // self-normalizer the old mechanism already used (freeze-at-day-0,
-  // "only overwrite if running>epsilon" bootstrap-year guard) - this
-  // part of the design is unchanged, only what gets accumulated differs.
-  //
-  // xi (the skew-normal's location) is itself one-year-lagged for the
-  // same reason: the day fS first drops below 0.5 each year can only be
-  // known once that year is already most of the way over, so THIS
-  // year's xi is set from LAST year's crossing day (+ a fixed
-  // parameters.xi_offset_litter), not this year's own.
-  double sum_degree_fL_running = 0.0;
+  // Both xi_litter (the skew-normal's location) and sum_degree_fL_last_year
+  // (its normalizer, name kept for minimal disruption even though it's no
+  // longer "last year's" value) are set per-year by a pre-pass in
+  // CASSIA.cpp, before that year's day loop starts, from THIS year's own
+  // weather (2026-11-27 - previously a one-year lag, tracked day-by-day
+  // here with sum_degree_fL_running/fS_cross_day_this_year/
+  // fS_crossed_this_year/fS_cross_day_last_year, on the reasoning that
+  // this year's own fS<0.5 crossing day couldn't be known until the year
+  // was mostly over - not actually true, since fS only depends on TAir,
+  // already fully known in advance; those four fields are gone).
   double sum_degree_fL_last_year = 0.0;
-  double fS_cross_day_this_year = -1.0;  // 1-indexed day-of-year, -1 = not yet found this year
-  bool   fS_crossed_this_year = false;
-  double fS_cross_day_last_year = -1.0;  // frozen at day==0; -1 = no prior year yet (bootstrap)
-  double xi_litter = -1.0;               // this year's skew-normal location; -1 = invalid/bootstrap year
+  double xi_litter = -1.0;               // this year's skew-normal location; -1 = fS never crossed this year
 
   // Needle age cohorts (2026-11-10), replacing the old CASSIA.cpp-local,
   // never-actually-used needle_cohorts struct ("NOTE: not used anywhere!").
