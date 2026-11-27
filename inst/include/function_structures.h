@@ -141,31 +141,19 @@ struct growth_state {
   // threaded through to actual_growth.cpp so root litter's own boost
   // factor (makela_loss_boost_factor) can react to the same fixed,
   // externally-anchored target as growth's C_R_year, not the moving
-  // roots pool itself. Mirrors N_repo_current's role for needles.
+  // roots pool itself.
   double R_bal_current = 0.0;
 
-  // leaf_mass_correction (Makela correction on needle leaf_mass,
-  // 2026-11-05 redesign): C_N_year damps state.needles DIRECTLY
-  // (growth.cpp) - the real needle-growth demand signal sugar_model.cpp
-  // already uses - rather than driving a separate parallel growth term.
-  // Computed fresh each day against max_leaf_mass_running (THIS year's
-  // own running PEAK so far, reset to 0 at day == 0, updated daily in
-  // actual_growth.cpp): the peak's real-time rise-with-growth gives this
-  // correction within-season negative feedback; a last-year-frozen or
-  // winter-stock (running minimum) reference were both tried and found
-  // worse (unstable / overshooting respectively - see growth.cpp).
-  double C_N_year = 1.0;
-  double max_leaf_mass_running = 0.0;
-
-  // One-way latch (growth.cpp, reset false at day==0): true once this
-  // year's needle growth (fN) has definitively ended (sN has crossed
-  // sNc^2), not just temporarily 0 before the season starts. Used in
-  // actual_growth.cpp to freeze max_leaf_mass_running once growth is
-  // genuinely over, so litter's correction reacts to a settled peak
-  // rather than one that could still be rising from residual overlap
-  // between the growth season and litter's own day>=212 gate (confirmed
-  // real in ~1/4 of simulated years, see growth.cpp's comment).
-  bool needle_growth_season_ended = false;
+  // leaf_mass_correction's needle-growth damping (C_N_year,
+  // max_leaf_mass_running, needle_growth_season_ended) was removed
+  // (2026-11-27, on request) - needle growth's magnitude is already tied
+  // to the Repola target via common.m_N (refreshed yearly, b4cca14), and
+  // once growth was large enough for C_N_year to actually engage, the two
+  // mechanisms together produced a lagged-feedback oscillation. See
+  // growth.cpp's comment at the (now-removed) call site for the full
+  // reasoning. height_diameter_correction and root_leaf_correction are
+  // unaffected - kept, since diameter/roots have no other mechanism
+  // tying their growth back to needles' size.
 
   // Needle litter timing: a skew-normal density over day-of-year
   // (parameters.omega_litter/alpha_litter), replacing the earlier
@@ -211,13 +199,6 @@ struct growth_state {
   double cone_biomass_standing = 0.0;
   int    years_since_masting = 0;
   double cone_litter_magnitude_this_year = 0.0;  // 0 except masting years
-
-  // This year's N_repo (growth.cpp), threaded through to actual_growth.cpp
-  // for the litter calculation - litter is scaled against this fixed,
-  // externally-anchored target (N_repo/n_age), not the moving leaf_mass
-  // pool itself, so a pool that's already drifted above target doesn't
-  // shed proportionally more just because it's bigger.
-  double N_repo_current = 0.0;
 
   // Litter's own correction factor (makela_loss_boost_factor, growth.cpp)
   // is NOT stored here - unlike C_N_year, it's computed fresh each day in

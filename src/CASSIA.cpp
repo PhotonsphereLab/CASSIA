@@ -207,11 +207,6 @@ Rcpp::List CASSIA_yearly(int start_year,
   // fix - needle_mass is ~2x too large here, the Repola/N_repo unit bug).
   all_out.culm_growth.leaf_mass[0] = repola_values.m_N_tot * (parameters.n_age - 1.0) / parameters.n_age;
 
-  // Bootstraps C_N_year's and litter's first (day == 0, year 1)
-  // computation in growth.cpp/actual_growth.cpp from this same seed,
-  // rather than the struct default 0.0.
-  tree_state.max_leaf_mass_running = all_out.culm_growth.leaf_mass[0];
-
   // sum_degree_fL_last_year/xi_litter no longer need a bootstrap default
   // here (previously a bare empirical constant, 3.0 - mean of 24 real
   // simulated years) - the per-year pre-pass below (now run for every

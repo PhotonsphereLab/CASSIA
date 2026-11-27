@@ -198,7 +198,6 @@ void growth(int day,
   double old_GN = 0.0;
   if (day == 0) {
     state.sN = parameters.sN0 + state.g;
-    state.needle_growth_season_ended = false;
   } else {
     state.sN = state.sN + state.g;
   }
@@ -206,20 +205,6 @@ void growth(int day,
     state.fN = (parameters.sNc * pow(state.sN, 0.5) - state.sN) / (pow(parameters.sNc, 2.0)/4.0);
   } else {
     state.fN = 0.0;
-  }
-  // One-way latch, true for the rest of the year once sN has crossed
-  // sNc^2 - i.e. once this year's needle growth (fN) has definitively
-  // finished, not just "hasn't started yet" (fN is also 0 before sN
-  // turns positive in early spring - state.sN > 0's check above excludes
-  // that case here). sN is monotonically non-decreasing within a year
-  // (state.g >= 0 always), so this can only flip once per year. Used in
-  // actual_growth.cpp to freeze max_leaf_mass_running once growth has
-  // genuinely ended, rather than letting litter's correction react to a
-  // reference that could still be rising from residual growth-season
-  // overlap - confirmed real (2026-11-05 debug trace): fN is still
-  // nonzero at day 212 (litter's own gate) in 6 of 25 simulated years.
-  if (!state.needle_growth_season_ended && state.sN >= pow(parameters.sNc, 2)) {
-    state.needle_growth_season_ended = true;
   }
   double LN = parameters.LN0;
   if (boolsettings.LN_estim) {
@@ -259,63 +244,28 @@ void growth(int day,
     state.needles = common.m_N * state.GN * last_year_ring_width / parameters.d_increment;
   }
 
-  // Makela (1999) structural-balance correction (2026-11-05 redesign),
-  // applied DIRECTLY to state.needles - the real needle-growth demand
-  // signal that sugar_model.cpp already uses in its carbon/nitrogen
-  // accounting (growth_resp.needles, sugar_to_invest, nitrogen_target
-  // all reference tree_state.needles). An earlier design computed a
-  // SEPARATE, parallel growth term (state.leaf_mass_growth, scaled off
-  // N_repo/fN_normalized instead of this real signal) - confirmed NOT
-  // self-consistent with the carbon economy: sugar_model.cpp never
-  // referenced leaf_mass_growth at all, so that pathway's needle growth
-  // never competed for carbon with height/diameter/root growth, nor was
-  // it ever actually charged against the sugar pool - exactly why
-  // letting it boost (tried the same day) had no real cost anywhere in
-  // the model. Reducing state.needles HERE instead, before sugar_model()
-  // runs, makes the correction flow through the existing accounting
-  // properly, and makes it damping-only by construction - needle growth
-  // can only ever be reduced below what GN/fN/sugar availability would
-  // otherwise produce, never inflated past it (makela_control_factor is
-  // capped at 1, same as height's own correction and every other
-  // growth-rate factor in this codebase).
+  // Makela (1999) structural-balance correction for needles (C_N_year,
+  // damping state.needles directly) - REMOVED (2026-11-27, on request).
+  // Needle growth's magnitude is now already tied to the Repola target via
+  // common.m_N (refreshed yearly from repola_values.m_N_tot, b4cca14) -
+  // a separate, SECOND mechanism comparing the same leaf_mass pool against
+  // the same N_repo target was redundant with that, and once growth was
+  // large enough (after today's m_N/GPP_ref/LD0 fixes) for C_N_year to
+  // actually engage, the combination produced a real lagged-feedback
+  // oscillation: this year's peak leaf_mass -> next year's C_N_year
+  // (tau_N=5, so even a mild overshoot produces a large correction) ->
+  // next year's needle growth -> next year's leaf_mass -> ... Unlike
+  // height_diameter_correction and root_leaf_correction (kept - diameter
+  // and root growth have no other mechanism tying them back to needles'
+  // size at all), needles already had one via m_N, making C_N_year's
+  // ceiling genuinely redundant rather than the only constraint in play.
   //
-  // Accepted consequence (2026-11-05, on request): state.needles's own
-  // sugar-gated annual total already runs well below N_repo/n_age in
-  // this configuration (~0.3-0.8 vs ~1.4-2.0 kg/yr) - a damping-only
-  // correction can't close that gap, only widen it further if the pool
-  // ever overshoots. leaf_mass will likely persistently undershoot
-  // N_repo under this design. That's an honest reflection of the real
-  // carbon constraint already present in the model, not something to
-  // paper over with an uncosted parallel growth term.
-  //
-  // C_N_year is computed ONCE per year, at day == 0, from LAST year's
-  // settled peak - NOT recomputed daily from this year's own rising
-  // peak (which is what this notebook tried first, same-day as litter's
-  // own fix). Litter's correction has to be same-year/daily because it's
-  // symmetric/uncapped (a lagged symmetric correction was confirmed
-  // unstable, see actual_growth.cpp) - but growth's is capped at 1, so a
-  // lagged value can't run away the same way, and a single yearly
-  // constant avoids a real risk a daily one has: if the pool ever
-  // overshot N_repo WHILE growth is still active (fN > 0, i.e. before
-  // ~day 200), a same-year-reactive C_N_year would start damping growth
-  // mid-season, continuously changing as the peak rises - distorting
-  // fN's intended within-season shape (bounded, since capped, but real).
-  // A yearly value multiplies that shape by one constant instead -
-  // shape stays correct, only the year's overall magnitude changes. In
-  // this particular run it makes no numerical difference either way
-  // (C_N_year sits at exactly 1 all year regardless, confirmed via
-  // isolation test - the pool never overshoots), but removes that latent
-  // risk for conditions where it might.
   // n_age_int: shared by both the needle cohorts (leaf_mass_correction)
   // and cone litter's masting cycle (cone_turnover) below - computed
   // once here so neither toggle depends on the other being on too.
   int n_age_int = static_cast<int>(std::round(parameters.n_age));
 
   if (boolsettings.leaf_mass_correction && day == 0) {
-    double leaf_mass_max_last_year = state.max_leaf_mass_running;
-    state.C_N_year = makela_control_factor(N_repo, leaf_mass_max_last_year, parameters.tau_N);
-    state.max_leaf_mass_running = 0.0;
-
     // xi_litter and sum_degree_fL_last_year (needle litter's skew-normal
     // location/normalizer) are now set upstream in CASSIA.cpp, before this
     // year's day loop even starts, by a pre-pass over this year's own
@@ -397,11 +347,6 @@ void growth(int day,
     } else {
       state.cone_litter_magnitude_this_year = 0.0;
     }
-  }
-
-  if (boolsettings.leaf_mass_correction) {
-    state.needles *= state.C_N_year;
-    state.N_repo_current = N_repo;
   }
 
   state.max_N = std::max(state.needles, state.max_N);

@@ -275,15 +275,6 @@ void actual_growth(int day,
     double needle_litter_N_gross = parameters.theta_N_needles / 1000.0 / parameters.carbon_share * needle_litter_today;
     needle_litter_N_retrans = needle_litter_N_gross * parameters.retrans_needles;
     all_out.needle_litter_N[days_gone+day] = needle_litter_N_gross - needle_litter_N_retrans;
-
-    // Frozen once this year's needle growth has definitively ended
-    // (growth.cpp's needle_growth_season_ended latch) - litter's own
-    // correction (above) should react to a settled peak, not one that
-    // could still be rising from growth/litter overlap near litter's
-    // day>=212 gate (confirmed real in ~1/4 of simulated years).
-    if (!tree_state.needle_growth_season_ended) {
-      tree_state.max_leaf_mass_running = std::max(tree_state.max_leaf_mass_running, all_out.culm_growth.leaf_mass[days_gone+day]);
-    }
   }
 
   // Cone litter (masting cycle) - own toggle, independent of
