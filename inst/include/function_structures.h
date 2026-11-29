@@ -141,53 +141,37 @@ struct growth_state {
   // threaded through to actual_growth.cpp so root litter's own boost
   // factor (makela_loss_boost_factor) can react to the same fixed,
   // externally-anchored target as growth's C_R_year, not the moving
-  // roots pool itself. Mirrors N_repo_current's role for needles.
+  // roots pool itself.
   double R_bal_current = 0.0;
 
-  // leaf_mass_correction (Makela correction on needle leaf_mass,
-  // 2026-11-05 redesign): C_N_year damps state.needles DIRECTLY
-  // (growth.cpp) - the real needle-growth demand signal sugar_model.cpp
-  // already uses - rather than driving a separate parallel growth term.
-  // Computed fresh each day against max_leaf_mass_running (THIS year's
-  // own running PEAK so far, reset to 0 at day == 0, updated daily in
-  // actual_growth.cpp): the peak's real-time rise-with-growth gives this
-  // correction within-season negative feedback; a last-year-frozen or
-  // winter-stock (running minimum) reference were both tried and found
-  // worse (unstable / overshooting respectively - see growth.cpp).
-  double C_N_year = 1.0;
-  double max_leaf_mass_running = 0.0;
-
-  // One-way latch (growth.cpp, reset false at day==0): true once this
-  // year's needle growth (fN) has definitively ended (sN has crossed
-  // sNc^2), not just temporarily 0 before the season starts. Used in
-  // actual_growth.cpp to freeze max_leaf_mass_running once growth is
-  // genuinely over, so litter's correction reacts to a settled peak
-  // rather than one that could still be rising from residual overlap
-  // between the growth season and litter's own day>=212 gate (confirmed
-  // real in ~1/4 of simulated years, see growth.cpp's comment).
-  bool needle_growth_season_ended = false;
+  // leaf_mass_correction's needle-growth damping (C_N_year,
+  // max_leaf_mass_running, needle_growth_season_ended) was removed
+  // (2026-11-27, on request) - needle growth's magnitude is already tied
+  // to the Repola target via common.m_N (refreshed yearly, b4cca14), and
+  // once growth was large enough for C_N_year to actually engage, the two
+  // mechanisms together produced a lagged-feedback oscillation. See
+  // growth.cpp's comment at the (now-removed) call site for the full
+  // reasoning. height_diameter_correction and root_leaf_correction are
+  // unaffected - kept, since diameter/roots have no other mechanism
+  // tying their growth back to needles' size.
 
   // Needle litter timing: a skew-normal density over day-of-year
   // (parameters.omega_litter/alpha_litter), replacing the earlier
   // fS^2-accumulator-plus-Makela-bell design (2026-11-10 notebook
   // comparison: validation RMSE 0.068 vs 0.153 for the old gated
   // mechanism - development_notebooks/leaf_mass_correction.Rmd Sect. 5.1).
-  // sum_degree_fL_running/last_year are the same one-year-lagged
-  // self-normalizer the old mechanism already used (freeze-at-day-0,
-  // "only overwrite if running>epsilon" bootstrap-year guard) - this
-  // part of the design is unchanged, only what gets accumulated differs.
-  //
-  // xi (the skew-normal's location) is itself one-year-lagged for the
-  // same reason: the day fS first drops below 0.5 each year can only be
-  // known once that year is already most of the way over, so THIS
-  // year's xi is set from LAST year's crossing day (+ a fixed
-  // parameters.xi_offset_litter), not this year's own.
-  double sum_degree_fL_running = 0.0;
+  // Both xi_litter (the skew-normal's location) and sum_degree_fL_last_year
+  // (its normalizer, name kept for minimal disruption even though it's no
+  // longer "last year's" value) are set per-year by a pre-pass in
+  // CASSIA.cpp, before that year's day loop starts, from THIS year's own
+  // weather (2026-11-27 - previously a one-year lag, tracked day-by-day
+  // here with sum_degree_fL_running/fS_cross_day_this_year/
+  // fS_crossed_this_year/fS_cross_day_last_year, on the reasoning that
+  // this year's own fS<0.5 crossing day couldn't be known until the year
+  // was mostly over - not actually true, since fS only depends on TAir,
+  // already fully known in advance; those four fields are gone).
   double sum_degree_fL_last_year = 0.0;
-  double fS_cross_day_this_year = -1.0;  // 1-indexed day-of-year, -1 = not yet found this year
-  bool   fS_crossed_this_year = false;
-  double fS_cross_day_last_year = -1.0;  // frozen at day==0; -1 = no prior year yet (bootstrap)
-  double xi_litter = -1.0;               // this year's skew-normal location; -1 = invalid/bootstrap year
+  double xi_litter = -1.0;               // this year's skew-normal location; -1 = fS never crossed this year
 
   // Needle age cohorts (2026-11-10), replacing the old CASSIA.cpp-local,
   // never-actually-used needle_cohorts struct ("NOTE: not used anywhere!").
@@ -215,13 +199,6 @@ struct growth_state {
   double cone_biomass_standing = 0.0;
   int    years_since_masting = 0;
   double cone_litter_magnitude_this_year = 0.0;  // 0 except masting years
-
-  // This year's N_repo (growth.cpp), threaded through to actual_growth.cpp
-  // for the litter calculation - litter is scaled against this fixed,
-  // externally-anchored target (N_repo/n_age), not the moving leaf_mass
-  // pool itself, so a pool that's already drifted above target doesn't
-  // shed proportionally more just because it's bigger.
-  double N_repo_current = 0.0;
 
   // Litter's own correction factor (makela_loss_boost_factor, growth.cpp)
   // is NOT stored here - unlike C_N_year, it's computed fresh each day in

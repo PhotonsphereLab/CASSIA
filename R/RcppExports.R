@@ -74,6 +74,10 @@ preles_test <- function(weather) {
     .Call(`_CASSIA_preles_test`, weather)
 }
 
+preles_gpp_series <- function(weather, pPREL) {
+    .Call(`_CASSIA_preles_gpp_series`, weather, pPREL)
+}
+
 printColumnNames <- function(df) {
     invisible(.Call(`_CASSIA_printColumnNames`, df))
 }

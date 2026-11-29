@@ -341,6 +341,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// preles_gpp_series
+Rcpp::NumericVector preles_gpp_series(Rcpp::DataFrame weather, std::vector<double> pPREL);
+RcppExport SEXP _CASSIA_preles_gpp_series(SEXP weatherSEXP, SEXP pPRELSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::DataFrame >::type weather(weatherSEXP);
+    Rcpp::traits::input_parameter< std::vector<double> >::type pPREL(pPRELSEXP);
+    rcpp_result_gen = Rcpp::wrap(preles_gpp_series(weather, pPREL));
+    return rcpp_result_gen;
+END_RCPP
+}
 // printColumnNames
 void printColumnNames(Rcpp::DataFrame df);
 RcppExport SEXP _CASSIA_printColumnNames(SEXP dfSEXP) {
@@ -409,6 +421,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_CASSIA_Fungal_N_Uptake", (DL_FUNC) &_CASSIA_Fungal_N_Uptake, 9},
     {"_CASSIA_Microbe_Uptake", (DL_FUNC) &_CASSIA_Microbe_Uptake, 18},
     {"_CASSIA_preles_test", (DL_FUNC) &_CASSIA_preles_test, 1},
+    {"_CASSIA_preles_gpp_series", (DL_FUNC) &_CASSIA_preles_gpp_series, 2},
     {"_CASSIA_printColumnNames", (DL_FUNC) &_CASSIA_printColumnNames, 1},
     {"_CASSIA_symphony", (DL_FUNC) &_CASSIA_symphony, 1},
     {"_CASSIA_symphony_plus", (DL_FUNC) &_CASSIA_symphony_plus, 2},

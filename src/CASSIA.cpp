@@ -251,6 +251,17 @@ static void cassia_init(CassiaRun& run,
     repola_values.needle_mass = needle_mass_in / parameters.carbon_share;
   }
 
+  // common.m_N was previously a single fixed value read once from the
+  // parameter table (structures_read.cpp) and never updated - meaning
+  // growth.cpp's state.needles = common.m_N * state.GN * vigor_ratio never
+  // reflected the tree's growing crown size. m_N is really (needle count)
+  // x (mass per needle): m_N_tot (Repola, scales with D/H i.e. crown size)
+  // divided by n_length (one needle's fixed length) leaves the needle-count
+  // factor, with per-needle density left implicitly constant - confirmed
+  // (2026-11-27) this is the same formula repola.cpp's own (unused) m_N
+  // field already computes, just never wired through until now.
+  common.m_N = repola_values.m_N_tot / (parameters.n_age * parameters.n_length);
+
   // Seed leaf_mass_correction's accumulating pool (actual_growth.cpp) at
   // the tree's initial Repola prediction, scaled by (n_age-1)/n_age - NOT
   // the full N_repo. Day 0 represents the state BEFORE this year's growth
@@ -269,32 +280,11 @@ static void cassia_init(CassiaRun& run,
   // fix - needle_mass is ~2x too large here, the Repola/N_repo unit bug).
   all_out.culm_growth.leaf_mass[0] = repola_values.m_N_tot * (parameters.n_age - 1.0) / parameters.n_age;
 
-  // Bootstraps C_N_year's and litter's first (day == 0, year 1)
-  // computation in growth.cpp/actual_growth.cpp from this same seed,
-  // rather than the struct default 0.0.
-  tree_state.max_leaf_mass_running = all_out.culm_growth.leaf_mass[0];
-
-  // Matching bootstrap for needle litter's own one-year-lagged normalizer
-  // (growth.cpp's sum_degree_fL_last_year, function_structures.h), which
-  // also defaults to 0.0 - without this, year 1 gets real growth (from
-  // the fN bootstrap above) but zero litter at all (nothing to normalize
-  // against), so the pool overshoots N_repo unopposed through years 1-2.
-  // That overshoot then feeds makela_loss_boost_factor's tau_N=5 exponent
-  // in year 3 - even a mild ~24% overshoot raised to the 5th power
-  // produces a litter total ~2.9x a normal year's, crashing the pool to
-  // near-zero and permanently locking it into a much-lower-than-N_repo
-  // limit cycle it can never climb back out of (confirmed via debug
-  // trace, 1998-2021: annual litter/target ratio is 0.00 (1998), 1.08
-  // (1999), 2.86 (2000), then ~1.0 every year after). Unlike fN (a
-  // pre-existing, independently-motivated phenology curve with its own
-  // analytic-vs-empirical discussion above), sum_degree_fL_running's
-  // annual total is remarkably stable and purely a property of the
-  // fS^2/f_L/sLc mechanism itself (not weather-dependent the way fN's
-  // g(T) sigmoid is) - traced directly across 24 simulated years
-  // (1998-2021, debug trace): settles at 2.89-3.07, mean 2.99, every
-  // single year. 3.0 used here as the same kind of bare empirical
-  // constant as fN's 48.0, not independently calibrated.
-  tree_state.sum_degree_fL_last_year = 3.0;
+  // sum_degree_fL_last_year/xi_litter no longer need a bootstrap default
+  // here (previously a bare empirical constant, 3.0 - mean of 24 real
+  // simulated years) - the per-year pre-pass below (now run for every
+  // year, including this one) computes both directly from that year's
+  // own weather before its day loop starts.
 
   // Organ-level sugar model uses per-organ initial values.
   // Non-organ-level-sugar model uses a single needle pool seeded from the aggregate sugar0/starch0.
@@ -337,38 +327,6 @@ static void cassia_init(CassiaRun& run,
   all_out.nitrogen_capacity_vector.height[0] = 1;
   all_out.nitrogen_capacity_vector.bud[0] = 1;
   all_out.nitrogen_capacity_vector.roots[0] = 1;
-
-  // Needle litter's skew-normal xi (growth.cpp/actual_growth.cpp) needs
-  // LAST year's fS<0.5 crossing day, which doesn't exist for the very
-  // first simulated year. The weather driving fS is already fully known
-  // in advance (not real look-ahead - this is the same complete,
-  // historical input series the main loop below reads from, just read
-  // once more here first), so start_year's own crossing day can be
-  // found with a cheap, self-contained pre-pass (fS only ever depends on
-  // TAir and its own running state - fS_model(), gpp.c - never on
-  // growth/sugar/nitrogen state) and used to seed
-  // tree_state.fS_cross_day_last_year before the main loop begins. That
-  // makes the first simulated year behave exactly like every later one
-  // from day 1 onward, with no bootstrap special-casing needed in
-  // growth.cpp/actual_growth.cpp at all. Same -900 missing-data fixup
-  // and fS_temp_sum=20.0 baseline the main loop itself uses (CASSIA.cpp
-  // below), so this is deterministically identical to what the main
-  // loop would compute for these same days anyway.
-  if (boolsettings.leaf_mass_correction) {
-    double fS_temp_sum_prepass = 20.0;
-    int days_in_start_year = leap_year(start_year);
-    for (int d = 0; d < days_in_start_year; d++) {
-      if (boolsettings.preles && d > 0 && climate.TAir[d] < -900) {
-        climate.TAir[d] = climate.TAir[d - 1];
-      }
-      double fS_prepass = fS_model(&fS_temp_sum_prepass, climate.TAir[d], parGPP);
-      double doy_prepass = static_cast<double>(d) + 1.0;
-      if (doy_prepass > 150 && fS_prepass < 0.5) {
-        tree_state.fS_cross_day_last_year = doy_prepass;
-        break;
-      }
-    }
-  }
 
   /*
    * YEAR LOOP
@@ -557,6 +515,69 @@ static void cassia_step(CassiaRun& run) {
       // from it for fAPAR_and_LAI.cpp's own LAI calc.
       repola_values.m_N_tot = needle_mass_in;
       repola_values.needle_mass = needle_mass_in / parameters.carbon_share;
+    }
+
+    // Refresh common.m_N each year from the current year's Repola target -
+    // see the day-0 setup above for why.
+    common.m_N = repola_values.m_N_tot / (parameters.n_age * parameters.n_length);
+
+    // Needle litter's skew-normal xi_litter and its normalizing
+    // sum_degree_fL need THIS year's own fS<0.5 crossing day - previously
+    // approximated with a one-year lag (xi_litter from LAST year's
+    // crossing day, normalized against LAST year's accumulated shape
+    // total) on the reasoning that this year's own crossing day "can't be
+    // known yet this early in a forward, day-by-day simulation". That's
+    // not actually true: fS only ever depends on TAir and its own running
+    // state (fS_model(), gpp.c), never on growth/sugar/nitrogen state, and
+    // the weather driving it for the WHOLE run is already fully loaded
+    // into climate.TAir before this loop starts - so a cheap, throwaway
+    // pre-pass over this year's own days gets the real answer directly
+    // (2026-11-27, generalising what was previously a start_year-only
+    // bootstrap trick to every year, removing the lag entirely instead of
+    // just bootstrapping year 1). Seeded from the REAL running
+    // tree_state.fS_temp_sum (same reset condition the actual fS_model()
+    // call below uses) via a local copy, so this lookahead can't disturb
+    // the real simulation state.
+    if (boolsettings.leaf_mass_correction) {
+      int days_this_year = leap_year(year);
+      double fS_temp_sum_prepass = (year == start_year || boolsettings.soil_water_reset)
+                                      ? 20.0 : tree_state.fS_temp_sum;
+      double crossing_day_this_year = -1.0;
+      for (int d = 0; d < days_this_year; d++) {
+        double TAir_d = climate.TAir[days_gone + d];
+        if (boolsettings.preles && d > 0 && TAir_d < -900) {
+          TAir_d = climate.TAir[days_gone + d - 1];
+        }
+        double fS_prepass = fS_model(&fS_temp_sum_prepass, TAir_d, parGPP);
+        double doy_prepass = static_cast<double>(d) + 1.0;
+        if (crossing_day_this_year < 0 && doy_prepass > 150 && fS_prepass < 0.5) {
+          crossing_day_this_year = doy_prepass;
+        }
+      }
+
+      tree_state.xi_litter = (crossing_day_this_year > 0)
+                                ? crossing_day_this_year + parameters.xi_offset_litter
+                                : -1.0;
+
+      // sum_degree_fL_last_year now holds THIS year's true full-season
+      // skew-normal total (name kept for minimal disruption downstream -
+      // actual_growth.cpp just reads it as the normalizer), computed from
+      // the same formula actual_growth.cpp uses day-by-day, so dividing by
+      // it there makes the daily amounts sum to exactly
+      // needle_litter_magnitude_this_year over the year, not an
+      // approximation of it.
+      double sum_degree_fL_this_year = 0.0;
+      if (tree_state.xi_litter > 0) {
+        for (int d = 0; d < days_this_year; d++) {
+          double doy = static_cast<double>(d) + 1.0;
+          double z = (doy - tree_state.xi_litter) / parameters.omega_litter;
+          double skew_density = (2.0 / parameters.omega_litter)
+                                 * (1.0 / std::sqrt(2.0 * M_PI)) * std::exp(-0.5 * z * z)
+                                 * 0.5 * (1.0 + std::erf(parameters.alpha_litter * z / std::sqrt(2.0)));
+          sum_degree_fL_this_year += skew_density;
+        }
+      }
+      tree_state.sum_degree_fL_last_year = sum_degree_fL_this_year;
     }
 
     /*

@@ -227,31 +227,15 @@ void actual_growth(int day,
   // earlier, pre-fS^2 formula).
   if (boolsettings.leaf_mass_correction) {
 
-    // Detect the first day this year fS drops below 0.5 (searched only
-    // after day_of_year 150, to skip the mid-summer wobble - fS sitting
-    // at ~0.83-0.87 for 2-3 weeks some years - which a threshold close to
-    // 1.0 would catch instead of the real autumn decline; only fS<0.5
-    // reliably lands on it, confirmed in the Sect. 5.1 comparison).
-    // Frozen at day==0 (growth.cpp) into fS_cross_day_last_year/
-    // xi_litter for NEXT year's use - this year's own crossing can't be
-    // known yet this early in a forward, day-by-day simulation. The very
-    // first simulated year is pre-seeded (CASSIA.cpp, before the year
-    // loop starts) with its own real crossing day from a pre-pass over
-    // its own weather, so it needs no special-casing here at all - every
-    // year, including the first, already has a valid xi_litter from
-    // day 1 onward by the time this runs.
-    if (!tree_state.fS_crossed_this_year && day_of_year > 150 && photosynthesis.fS < 0.5) {
-      tree_state.fS_crossed_this_year = true;
-      tree_state.fS_cross_day_this_year = day_of_year;
-    }
-
-    // Skew-normal density: xi_litter (growth.cpp, from last year's
-    // crossing day + parameters.xi_offset_litter), omega_litter/
-    // alpha_litter fixed (fitted once against 2006-2016 Hyytiala
-    // litter-trap data, see the Rmd Sect. 5.1). xi_litter stays -1 until
-    // a prior year's crossing exists (bootstrap first year), giving 0
-    // litter that year - same behaviour the sum_degree_fL_last_year<=1e-6
-    // guard below already gave the old mechanism.
+    // Skew-normal density: xi_litter and its normalizer
+    // sum_degree_fL_last_year are both set upstream in CASSIA.cpp, before
+    // this year's day loop starts, from a pre-pass over THIS year's own
+    // weather (2026-11-27 - previously a one-year-lagged approximation
+    // computed day-by-day here instead; see CASSIA.cpp for why that lag
+    // wasn't actually necessary). omega_litter/alpha_litter fixed (fitted
+    // once against 2006-2016 Hyytiala litter-trap data, see the Rmd
+    // Sect. 5.1). xi_litter stays -1 only if fS never actually crosses
+    // 0.5 this year, giving 0 litter that year.
     double rate_unnormalized = 0.0;
     if (tree_state.xi_litter > 0) {
       double z = (day_of_year - tree_state.xi_litter) / parameters.omega_litter;
@@ -260,11 +244,13 @@ void actual_growth(int day,
                              * 0.5 * (1.0 + std::erf(parameters.alpha_litter * z / std::sqrt(2.0)));
       rate_unnormalized = skew_density;
     }
-    tree_state.sum_degree_fL_running += rate_unnormalized;
 
-    // One-year-lagged self-normalization - unchanged from the old
-    // mechanism (function_structures.h). First simulated year: no
-    // prior-year total yet, hold at 0.
+    // sum_degree_fL_last_year now holds THIS year's true full-season
+    // total (name kept for minimal disruption - see CASSIA.cpp), so this
+    // makes the day-by-day amounts sum to exactly
+    // needle_litter_magnitude_this_year over the year, not an
+    // approximation of it. Guard kept for the edge case where fS never
+    // crosses (sum stays 0).
     //
     // Magnitude (2026-11-10): the oldest needle cohort's real, tracked
     // mass (growth.cpp - the actual sugar/N-gated growth from n_age years
@@ -289,15 +275,6 @@ void actual_growth(int day,
     double needle_litter_N_gross = parameters.theta_N_needles / 1000.0 / parameters.carbon_share * needle_litter_today;
     needle_litter_N_retrans = needle_litter_N_gross * parameters.retrans_needles;
     all_out.needle_litter_N[days_gone+day] = needle_litter_N_gross - needle_litter_N_retrans;
-
-    // Frozen once this year's needle growth has definitively ended
-    // (growth.cpp's needle_growth_season_ended latch) - litter's own
-    // correction (above) should react to a settled peak, not one that
-    // could still be rising from growth/litter overlap near litter's
-    // day>=212 gate (confirmed real in ~1/4 of simulated years).
-    if (!tree_state.needle_growth_season_ended) {
-      tree_state.max_leaf_mass_running = std::max(tree_state.max_leaf_mass_running, all_out.culm_growth.leaf_mass[days_gone+day]);
-    }
   }
 
   // Cone litter (masting cycle) - own toggle, independent of
