@@ -223,10 +223,15 @@ parameters_p[76,] <- c(5, NA, NA) # tau_H - Makela (1999) eqn 28 damping exponen
 parameters_p[77,] <- c(5, 5, 5) # tau_R - same mechanism for root_leaf_correction; not independently calibrated, defaults to tau_H's value
 parameters_p[78,] <- c(5, 5, 5) # tau_N - same mechanism for leaf_mass_correction; not independently calibrated, defaults to tau_H/tau_R's value
 parameters_p[79,] <- c(2.163312, NA, NA) # sLc_litter - VESTIGIAL as of 2026-11-10: width of the old fS^2-accumulator/Makela-bell needle litter mechanism, superseded by the skew-normal design (rows 86-88 below, see development_notebooks/leaf_mass_correction.Rmd Sect. 5.1). No longer read by any C++ mechanism, nor by the notebook (its fitting comparison has since been condensed to a static summary); kept purely as a record of what the skew-normal design replaced.
-parameters_p[80,] <- c(4.9, NA, NA) # theta_N_needles - needle litter N concentration (mg N/g dry mass), Korhonen et al. (2013, Biogeosciences 10:1083-1095) Table 2, Hyytiala SMEAR II 2006-2008
+# Nitrogen (2026-11-29): theta_N_* are LIVE-tissue N concentrations, used for the growth N costs and the N
+# balance (sugar_model.cpp) and as the gross N of litter; retrans_* are resorption fractions on a
+# CONCENTRATION basis, so litter N concentration = theta_N_* x (1 - retrans_*) (agreed with the author
+# 2026-11-25). Previously theta_N_needles was the litter value (4.9) and retrans_needles (0.73) the
+# per-needle resorption, which removed the resorbed N twice (needle litter C:N ~378 instead of ~104).
+parameters_p[80,] <- c(12, NA, NA) # theta_N_needles - live (green) needle N concentration (mg N/g dry mass), measured on site, Palmroth and Hari (2001), as used in Korhonen et al. (2013, Biogeosciences 10:1083-1095, doi:10.5194/bg-10-1083-2013) Table 1
 parameters_p[81,] <- c(7.7, NA, NA) # theta_N_roots - fine root N concentration, Helmisaari et al. (2007), Scots pine stand near SMEAR II, quoted in Korhonen et al. (2013) Sect. 4.2
 parameters_p[82,] <- c(3.0, 3.0, 3.0) # theta_N_myco - no literature source found; generic placeholder reusing the pre-Korhonen root value
-parameters_p[83,] <- c(0.73, NA, NA) # retrans_needles - fraction of needle litter N resorbed before shedding, Korhonen et al. (2013) Sect. 3.6.2/3.6.3, Hyytiala
+parameters_p[83,] <- c(1 - 4.9/12, NA, NA) # retrans_needles - resorption on a concentration basis: 1 - litter/live = 1 - 4.9/12 = 0.592 (needle litter 4.9 mg N/g, Korhonen et al. 2013 Table 2, Hyytiala 2006-2008; live 12 mg N/g, Table 1). Korhonen et al.'s 73 % (Sect. 3.6.2) is per needle and includes the senescence mass loss (green/brown needle mass 1.49, their eq. 5), so it does not apply to concentrations
 parameters_p[84,] <- c(0.2, 0.2, 0.2) # retrans_roots - fine-root N concentration decline, control to fully senescent, Wojciechowska et al. (2020, Tree Physiology 40:987-1000), Populus trichocarpa - real measured value, not this site/species, applied generically
 parameters_p[85,] <- c(0.0, 0.0, 0.0) # retrans_myco - 0 by default: resorption has no clean biological analogue for a fungal symbiont's own shed tissue
 
@@ -260,6 +265,10 @@ parameters_p[89,] <- c(3, NA, NA) # root_turnover_years
 # Väriö (col 3) has no equivalent core data on hand yet - placeholder,
 # reusing the Hyde value pending a real Väriö-specific fit.
 parameters_p[90,] <- c(1.1901, 1.1901, 1.1901) # d_increment, mean ring-width increment (Hyde 2010-2015; Väriö placeholder)
+# Live-tissue N concentrations for the growth N costs (2026-11-29; replace literals in sugar_model.cpp,
+# which used litter values from Korhonen et al. 2013 Table 2).
+parameters_p[91,] <- c(0.72, 0.72, 0.72) # theta_N_wood - stem wood N concentration (mg N/g dry mass), Malkonen (1974), as used in Korhonen et al. (2013) Table 1; used for diameter (wall) and height growth
+parameters_p[92,] <- c(2.1, 2.1, 2.1) # theta_N_bud - REFERENCE NEEDED: kept at the previous hard-coded value (Korhonen et al. 2013 Table 2 cones-and-seeds litter, 2.1) until a live bud N concentration is found
 
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
@@ -273,7 +282,8 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "GPP_mean", "GPP_initial",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
-"omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment")
+"omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment",
+"theta_N_wood", "theta_N_bud")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

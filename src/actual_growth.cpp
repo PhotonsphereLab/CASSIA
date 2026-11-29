@@ -12,9 +12,10 @@ void actual_growth(int day,
                    growth_out nitrogen_capacity) {
 
   // Nitrogen content of litter, net of retranslocation (2026-11-05).
-  // N:C thresholds and retranslocation fractions are real, sourced
-  // CASSIA_parameters fields (parameters.theta_N_*/retrans_*, see
-  // data-raw/building_data.R for sourcing) rather than hardcoded here.
+  // theta_N_* are LIVE-tissue N concentrations and retrans_* resorption
+  // fractions on a concentration basis (2026-11-29), so litter N concentration
+  // = theta_N_* x (1 - retrans_*); the resorbed part is credited back to the
+  // tree's N balance (N_retranslocated_today). Sources: data-raw/building_data.R.
   double needle_litter_N_retrans = 0.0, root_litter_N_retrans = 0.0, myco_litter_N_retrans = 0.0;
 
   // CASSIA has no standalone branch biomass pool yet (see fAPAR_and_LAI.cpp's
@@ -271,7 +272,8 @@ void actual_growth(int day,
     all_out.culm_growth.needle_litter[days_gone+day] = all_out.culm_growth.needle_litter[index_ref] + needle_litter_today;
     all_out.needle_litter[days_gone+day] = needle_litter_today;
 
-    // theta_N_needles is mg N / g dry mass - same /1000 fix as root/myco above.
+    // theta_N_needles is the live needle N (mg N / g dry mass) - same /1000 fix as root/myco above;
+    // retrans_needles is on a concentration basis (1 - 4.9/12), so litter N = 4.9 mg N / g (C:N ~104).
     double needle_litter_N_gross = parameters.theta_N_needles / 1000.0 / parameters.carbon_share * needle_litter_today;
     needle_litter_N_retrans = needle_litter_N_gross * parameters.retrans_needles;
     all_out.needle_litter_N[days_gone+day] = needle_litter_N_gross - needle_litter_N_retrans;

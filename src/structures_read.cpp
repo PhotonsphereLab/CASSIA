@@ -301,6 +301,10 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.retrans_roots = temp136[0];
   std::vector<double> temp137 = input_parameters["retrans_myco"];
   out.retrans_myco = temp137[0];
+  std::vector<double> temp_theta_wood = input_parameters["theta_N_wood"];
+  out.theta_N_wood = temp_theta_wood[0];
+  std::vector<double> temp_theta_bud = input_parameters["theta_N_bud"];
+  out.theta_N_bud = temp_theta_bud[0];
   std::vector<double> temp138 = input_parameters["omega_litter"];
   out.omega_litter = temp138[0];
   std::vector<double> temp139 = input_parameters["alpha_litter"];

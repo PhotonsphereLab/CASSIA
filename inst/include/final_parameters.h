@@ -163,6 +163,10 @@ struct CASSIA_parameters {
   double retrans_needles;
   double retrans_roots;
   double retrans_myco;
+  // Live-tissue N concentrations for growth N costs (mg N / g dry mass, 2026-11-29);
+  // needles and roots use theta_N_needles / theta_N_roots above (live values).
+  double theta_N_wood;
+  double theta_N_bud;
 
   // Needle litter timing (2026-11-10): skew-normal over day-of-year,
   // replacing the earlier sLc_litter/fS^2-accumulator design - see
