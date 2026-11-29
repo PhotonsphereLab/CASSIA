@@ -40,7 +40,17 @@ update_model_settings <- function(settings) {
   return(settings)
 }
 
-validate_weather_data <- function(weather, photosynthesis_as_input, ecoevolutionary) {
+validate_weather_data <- function(weather, photosynthesis_as_input, ecoevolutionary, phydro = FALSE) {
+  # Called by CASSIA_cpp() before every run (2026-11-29). Stops on a missing column or NA in a driver the
+  # active sub-model reads (columns as in src/reading_weather.cpp); warns on values out of range.
+  require_columns <- function(required_columns) {
+    missing <- setdiff(required_columns, names(weather))
+    if (length(missing) > 0) {
+      stop(paste("Incomplete weather data - incorrect variables, or named incorrectly. Missing columns:",
+                 paste(missing, collapse = ", ")))
+    }
+  }
+
   # Function to generate warning messages
   check_values <- function(column, min_val, max_val) {
     if (any(column < min_val | column > max_val, na.rm = TRUE)) {
@@ -74,11 +84,20 @@ validate_weather_data <- function(weather, photosynthesis_as_input, ecoevolution
   }
 
   # Check if weather data has the required columns
-  if (!photosynthesis_as_input) {
-    required_columns <- c("dates", "T", "TSA", "TSB", "MB", "Rain", "PAR", "VPD", "CO2", "fAPAR")
-    if (!all(required_columns %in% names(weather))) {
-      stop(paste("Incomplete weather data - incorrect variables, or named incorrectly. Check columns", which(all(required_columns %in% names(weather)))))
-    }
+  if (phydro) {
+    require_columns(c("dates", "T", "TSA", "TSB", "MB", "Rain", "PPFD", "PPFD_max", "VPD", "CO2", "Nitrogen", "PA", "SWP"))
+
+    check_na(weather$T)
+    check_na(weather$TSA)
+    check_na(weather$TSB)
+    check_na(weather$MB)
+    check_na(weather$Rain)
+    check_na(weather$PPFD)
+    check_na(weather$PPFD_max)
+    check_na(weather$VPD)
+    check_na(weather$CO2)
+  } else if (!photosynthesis_as_input) {
+    require_columns(c("dates", "T", "TSA", "TSB", "MB", "Rain", "PAR", "VPD", "CO2", "fAPAR"))
 
     check_na(weather$T)
     check_na(weather$TSA)
@@ -91,10 +110,7 @@ validate_weather_data <- function(weather, photosynthesis_as_input, ecoevolution
   } else if (ecoevolutionary) {
     required_columns <- c("dates", "T", "PAR", "VPD")
   } else {
-    required_columns <- c("dates", "T", "P", "TSA", "TSB", "MB", "Rain")
-    if (!all(required_columns %in% names(weather))) {
-      stop(paste("Incomplete weather data - incorrect variables, or named incorrectly. Check columns", which(all(required_columns %in% names(weather)))))
-    }
+    require_columns(c("dates", "T", "P", "TSA", "TSB", "MB", "Rain"))
 
     check_na(weather$T)
     check_na(weather$P)

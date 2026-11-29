@@ -88,7 +88,10 @@ CASSIA_cpp(
 \arguments{
 \item{weather}{Daily dataframe. Which columns are required depends on the
 photosynthesis sub-model selected; columns not needed by the active
-sub-model may be \code{NA} or absent. Always required:
+sub-model may be \code{NA} or absent. The run stops if a required column
+is absent or has \code{NA} (checked before the run by
+\code{validate_weather_data()}; out-of-range values give a warning).
+Always required:
 \describe{
   \item{dates}{Date (class \code{Date}, YYYY-MM-DD)}
   \item{T}{Air temperature (°C)}

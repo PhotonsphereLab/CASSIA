@@ -7,7 +7,10 @@
 #'
 #' @param weather Daily dataframe. Which columns are required depends on the
 #'   photosynthesis sub-model selected; columns not needed by the active
-#'   sub-model may be \code{NA} or absent. Always required:
+#'   sub-model may be \code{NA} or absent. The run stops if a required column
+#'   is absent or has \code{NA} (checked before the run by
+#'   \code{validate_weather_data()}; out-of-range values give a warning).
+#'   Always required:
 #'   \describe{
 #'     \item{dates}{Date (class \code{Date}, YYYY-MM-DD)}
 #'     \item{T}{Air temperature (°C)}
@@ -673,6 +676,11 @@ CASSIA_cpp <- function(
   if (sum(c(photosynthesis_as_input, preles, phydro)) < 1) {
     stop("No photosynthesis model is selected.")
   }
+
+  # Columns and NA in the drivers the selected sub-model reads (stops), value ranges (warnings).
+  # Within the model a missing value still propagates as before (e.g. root growth is 0 on a day with NA
+  # soil drivers); this check makes such input visible before the run instead of after it.
+  validate_weather_data(weather, photosynthesis_as_input, ecoevolutionary, phydro)
 
   #####
   ## Model conditions derived from model inputs
