@@ -54,8 +54,10 @@ where $C_{\text{root}}(t)$/$C_{\text{myco}}(t)$ are the standing pools
 (`culm_growth.roots`/`culm_growth.mycorrhiza`), $b(t)$ is the pipe-model litter
 boost (roots only - no analogue exists for mycorrhiza), and:
 
-- $\lambda_{\text{root}}$ = `parameters.root_lifetime` (years) - see Section 4
-  for why this is no longer a separate `root_turnover_years`.
+- $\lambda_{\text{root}}$ = `parameters.root_lifetime` (years) - previously a
+  separate `root_turnover_years` parameter, merged into `root_lifetime`
+  (`manuscript/paper_plan.Rmd` Working Notes has the full writeup; not
+  mycorrhiza-specific, so not repeated here).
 - $\lambda_{\text{myco}}$ = `parameters.mycorrhiza_turnover_years`, default
   $\frac{50}{365.25} \approx 0.137$ yr. Meyer et al. (2010)'s extraradical
   mycelium (ERM - the hyphal network, the structure CASSIA's lumped
@@ -111,7 +113,7 @@ $$
 $r$ (`myco_daily_release_rate`) reuses $\lambda_{\text{myco}}$ from Section 1
 as a growth-rate ceiling, not just a death rate - mirroring how
 `root_lifetime` already plays a dual role for roots (`growth.cpp`:
-$G_R = L_{R0}/\lambda_{\text{root}}$, Section 4). **This is not cosmetic - it
+$G_R = L_{R0}/\lambda_{\text{root}}$). **This is not cosmetic - it
 fixes a real bug.** Without an independent rate ceiling, $G(t) = B_C(t) \cdot
 f_N(t)$ directly, and whenever nitrogen isn't limiting ($f_N = 1$, the default
 `nitrogen_change = FALSE` configuration) that collapses to $G(t) = B_C(t)$,
@@ -193,29 +195,7 @@ $$
 
 ---
 
-## 4. Side effect: `root_lifetime` and `root_turnover_years` merged
-
-These were two separately-fit numbers for the same underlying quantity (fine-
-root lifespan), used in different formulas:
-
-$$
-L_R = \frac{L_{R0}}{\lambda_{\text{root}}} \quad (\texttt{growth.cpp},\ \texttt{root\_as\_Ding = FALSE})
-\qquad\qquad
-\frac{1}{\lambda_{\text{root}}} \cdot \frac{1}{183} \quad (\texttt{actual\_growth.cpp}, \text{litter})
-$$
-
-`root_lifetime` (Leppälammi-Kujansuu et al. 2014: 1.7/2.01/2 years for
-Hyde/Lettosuo/Väriö) fed the growth-rate formula (dead by default,
-`root_as_Ding` defaults `TRUE`); `root_turnover_years` (3 years for Hyde, `NA`
-elsewhere) fed the litter formula as a placeholder pending exactly the fit
-`root_lifetime` already had. `actual_growth.cpp` now reads `root_lifetime` for
-both roles; `root_turnover_years`'s row in `parameters_p` is left `NA` rather
-than removed, so no row indices shift. Side effect: this also fills in real
-Lettosuo/Väriö root-litter rates that were previously `NA`.
-
----
-
-## 5. Verification
+## 4. Verification
 
 ```{r verify, eval=FALSE}
 library(CASSIA)
