@@ -115,12 +115,13 @@ void actual_growth(int day,
   // Debit mycorrhiza's own nitrogen account for today's growth (credited
   // in sugar_model.cpp from what the fungus keeps of its own uptake) -
   // same theta_N_myco-based per-unit-growth cost every other organ's own
-  // nitrogen_balance debit uses. Not gated on nitrogen_change - unlike
-  // that debit, this one is harmless to leave unconditional: the balance
-  // is only ever read (sugar_model.cpp's nitrogen_capacity.ecto) when
+  // nitrogen_balance debit uses (theta_N_* is kg N/kg C, 2026-12-03 - see
+  // data-raw/building_data.R). Not gated on nitrogen_change - unlike that
+  // debit, this one is harmless to leave unconditional: the balance is
+  // only ever read (sugar_model.cpp's nitrogen_capacity.ecto) when
   // nitrogen_change is true, since nitrogen_change = false forces
   // nitrogen_capacity.ecto to 1.0 unconditionally either way.
-  tree_state.mycorrhiza_nitrogen_balance -= parameters.theta_N_myco / 1000.0 / parameters.carbon_share * tree_state.ecto;
+  tree_state.mycorrhiza_nitrogen_balance -= parameters.theta_N_myco * tree_state.ecto;
 
   /*
    * GD
@@ -239,13 +240,13 @@ void actual_growth(int day,
     all_out.root_litter[days_gone+day]       = root_litter_today;
     all_out.mycorrhiza_litter[days_gone+day] = myco_litter_today;
 
-    // theta_N_* are stored as mg N / g dry mass (e.g. 7.7, 3.0) - divide by
-    // 1000 to get the kg N / kg dry mass fraction this formula needs. Missing
-    // this conversion inflated all litter N output 1000x (found 2026-11-18,
-    // manuscript/nitrogen_uptake Sect. "Open items" - litter N was 2-3 orders
-    // of magnitude above real reference rows even after biomass settled).
-    double root_litter_N_gross = parameters.theta_N_roots / 1000.0 / parameters.carbon_share * root_litter_today;
-    double myco_litter_N_gross = parameters.theta_N_myco  / 1000.0 / parameters.carbon_share * myco_litter_today;
+    // theta_N_* are kg N / kg C (2026-12-03 - see data-raw/building_data.R),
+    // directly multipliable against litter_today (kg C) for kg N. Previously
+    // stored as mg N / g dry mass, needing /1000/carbon_share here - missing
+    // that conversion once inflated all litter N output 1000x (found
+    // 2026-11-18, manuscript/nitrogen_uptake Sect. "Open items").
+    double root_litter_N_gross = parameters.theta_N_roots * root_litter_today;
+    double myco_litter_N_gross = parameters.theta_N_myco  * myco_litter_today;
     root_litter_N_retrans = root_litter_N_gross * parameters.retrans_roots;
     myco_litter_N_retrans = myco_litter_N_gross * parameters.retrans_myco;
     all_out.root_litter_N[days_gone+day]       = root_litter_N_gross - root_litter_N_retrans;
@@ -319,8 +320,8 @@ void actual_growth(int day,
     all_out.culm_growth.needle_litter[days_gone+day] = all_out.culm_growth.needle_litter[index_ref] + needle_litter_today;
     all_out.needle_litter[days_gone+day] = needle_litter_today;
 
-    // theta_N_needles is mg N / g dry mass - same /1000 fix as root/myco above.
-    double needle_litter_N_gross = parameters.theta_N_needles / 1000.0 / parameters.carbon_share * needle_litter_today;
+    // theta_N_needles is kg N / kg C (2026-12-03) - same as root/myco above.
+    double needle_litter_N_gross = parameters.theta_N_needles * needle_litter_today;
     needle_litter_N_retrans = needle_litter_N_gross * parameters.retrans_needles;
     all_out.needle_litter_N[days_gone+day] = needle_litter_N_gross - needle_litter_N_retrans;
   }

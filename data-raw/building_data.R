@@ -223,9 +223,16 @@ parameters_p[76,] <- c(5, NA, NA) # tau_H - Makela (1999) eqn 28 damping exponen
 parameters_p[77,] <- c(5, 5, 5) # tau_R - same mechanism for root_leaf_correction; not independently calibrated, defaults to tau_H's value
 parameters_p[78,] <- c(5, 5, 5) # tau_N - same mechanism for leaf_mass_correction; not independently calibrated, defaults to tau_H/tau_R's value
 parameters_p[79,] <- c(2.163312, NA, NA) # sLc_litter - VESTIGIAL as of 2026-11-10: width of the old fS^2-accumulator/Makela-bell needle litter mechanism, superseded by the skew-normal design (rows 86-88 below, see development_notebooks/leaf_mass_correction.Rmd Sect. 5.1). No longer read by any C++ mechanism, nor by the notebook (its fitting comparison has since been condensed to a static summary); kept purely as a record of what the skew-normal design replaced.
-parameters_p[80,] <- c(4.9, NA, NA) # theta_N_needles - needle litter N concentration (mg N/g dry mass), Korhonen et al. (2013, Biogeosciences 10:1083-1095) Table 2, Hyytiala SMEAR II 2006-2008
-parameters_p[81,] <- c(7.7, NA, NA) # theta_N_roots - fine root N concentration, Helmisaari et al. (2007), Scots pine stand near SMEAR II, quoted in Korhonen et al. (2013) Sect. 4.2
-parameters_p[82,] <- c(42.5, 42.5, 42.5) # theta_N_myco - Hogberg et al. (2021, New Phytologist), 2026-12-03
+# theta_N_* (rows 80-82, 92-95 below): kg N/kg C, 2026-12-03 - previously mg
+# N/g dry mass (the literature's own reporting units), converted here
+# (value_mgPerG/1000/carbon_share) so every use site (nitrogen debit,
+# litter N, nitrogen_storage()'s capacity check) can multiply directly
+# against a kg-C growth/litter amount for kg N, instead of repeating that
+# conversion at each call site. carbon_share = 0.5 for all three sites, so
+# the conversion factor (/1000/0.5 = *0.002) is the same throughout.
+parameters_p[80,] <- c(4.9, NA, NA) * 0.002 # theta_N_needles - needle litter N concentration, Korhonen et al. (2013, Biogeosciences 10:1083-1095) Table 2, Hyytiala SMEAR II 2006-2008 (4.9 mg N/g dry mass)
+parameters_p[81,] <- c(7.7, NA, NA) * 0.002 # theta_N_roots - fine root N concentration, Helmisaari et al. (2007), Scots pine stand near SMEAR II, quoted in Korhonen et al. (2013) Sect. 4.2 (7.7 mg N/g dry mass)
+parameters_p[82,] <- c(42.5, 42.5, 42.5) * 0.002 # theta_N_myco - Hogberg et al. (2021, New Phytologist), via Plant-FATE's nc_myco (42.5 mg N/g dry mass = 0.085 kg N/kg C - matches nc_myco directly, no conversion loss)
 parameters_p[83,] <- c(0.73, NA, NA) # retrans_needles - fraction of needle litter N resorbed before shedding, Korhonen et al. (2013) Sect. 3.6.2/3.6.3, Hyytiala
 parameters_p[84,] <- c(0.2, 0.2, 0.2) # retrans_roots - fine-root N concentration decline, control to fully senescent, Wojciechowska et al. (2020, Tree Physiology 40:987-1000), Populus trichocarpa - real measured value, not this site/species, applied generically
 parameters_p[85,] <- c(0.0, 0.0, 0.0) # retrans_myco - 0 by default: resorption has no clean biological analogue for a fungal symbiont's own shed tissue
@@ -288,16 +295,17 @@ parameters_p[90,] <- c(1.1901, 1.1901, 1.1901) # d_increment, mean ring-width in
 parameters_p[91,] <- c(50/365.25, 50/365.25, 50/365.25) # mycorrhiza_turnover_years
 
 # Rows 92-95 (2026-12-03): theta_N_bud/wall/height/all - nitrogen_storage()'s
-# (sugar_model.cpp) per-organ capacity thresholds, mg N/g dry mass, moved out
-# of that function's hardcoded switch so they're real, fittable parameters
-# like theta_N_needles/roots/myco already are (needles/roots/mycorrhiza now
+# (sugar_model.cpp) per-organ capacity thresholds, moved out of that
+# function's hardcoded switch so they're real, fittable parameters like
+# theta_N_needles/roots/myco already are (needles/roots/mycorrhiza now
 # reuse those directly instead of a separate number - see nitrogen_storage()).
-# Values unchanged from the prior hardcoded defaults; none independently
-# sourced yet, applied uniformly across sites.
-parameters_p[92,] <- c(2.1, 2.1, 2.1) # theta_N_bud
-parameters_p[93,] <- c(4.5, 4.5, 4.5) # theta_N_wall
-parameters_p[94,] <- c(4.5, 4.5, 4.5) # theta_N_height
-parameters_p[95,] <- c(4.0, 4.0, 4.0) # theta_N_all
+# kg N/kg C, same conversion as theta_N_needles/roots/myco above - values
+# unchanged from the prior hardcoded mg N/g dry mass defaults otherwise;
+# none independently sourced yet, applied uniformly across sites.
+parameters_p[92,] <- c(2.1, 2.1, 2.1) * 0.002 # theta_N_bud (2.1 mg N/g dry mass)
+parameters_p[93,] <- c(4.5, 4.5, 4.5) * 0.002 # theta_N_wall (4.5 mg N/g dry mass)
+parameters_p[94,] <- c(4.5, 4.5, 4.5) * 0.002 # theta_N_height (4.5 mg N/g dry mass)
+parameters_p[95,] <- c(4.0, 4.0, 4.0) * 0.002 # theta_N_all (4.0 mg N/g dry mass)
 
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",

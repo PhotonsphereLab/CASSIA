@@ -170,6 +170,9 @@ struct CASSIA_parameters {
   double tau_R;
   double tau_N;
   double sLc_litter;
+  // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
+  // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
+  // mass (the literature's own units); see data-raw/building_data.R.
   double theta_N_needles;
   double theta_N_roots;
   double theta_N_myco;
@@ -191,10 +194,10 @@ struct CASSIA_parameters {
   double mycorrhiza_turnover_years;
 
   // sugar_model.cpp's nitrogen_storage(): tissue N-content capacity
-  // thresholds (mg N/g dry mass), one per organ, now real parameters
-  // instead of hardcoded literals - needles/roots/mycorrhiza reuse the
-  // existing theta_N_needles/theta_N_roots/theta_N_myco above rather than
-  // a separate number. 2026-12-03.
+  // thresholds (kg N/kg C), one per organ, now real parameters instead of
+  // hardcoded literals - needles/roots/mycorrhiza reuse the existing
+  // theta_N_needles/theta_N_roots/theta_N_myco above rather than a
+  // separate number. 2026-12-03.
   double theta_N_bud;
   double theta_N_wall;
   double theta_N_height;
