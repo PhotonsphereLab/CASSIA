@@ -141,7 +141,7 @@ void sugar_model(int day,
                  bool new_sugar_model,
                  bool storage_reset,
 
-                 const growth_state& tree_state,
+                 growth_state& tree_state,
                  double& nitrogen_balance,
                  double& winter_state,
                  uptake_structre& uptake,
@@ -303,7 +303,8 @@ void actual_growth(int day,
                    growth_state& tree_state,
                    output_vector& all_out,
                    Settings boolsettings,
-                   growth_out nitrogen_capacity);
+                   growth_out nitrogen_capacity,
+                   double myco_allocation_today);
 
 /*
  * CASSIA_yearly

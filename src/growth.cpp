@@ -615,11 +615,13 @@ void growth(int day,
   }
   if (GR > 0) {
     state.roots = GR;
-    state.ecto = GR;
   } else {
     state.roots = 0;
-    state.ecto = 0;
   }
+  // state.ecto (mycorrhiza's potential growth) is no longer set here -
+  // it used to copy root growth outright, but mycorrhiza now grows from
+  // the sugar actually invested in it (sugar_model.cpp's myco_allocation,
+  // applied in actual_growth.cpp), not from a copy of root growth.
 
   /*
    * Save vector output

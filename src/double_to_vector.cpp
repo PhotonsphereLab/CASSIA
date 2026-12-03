@@ -100,6 +100,7 @@ void log_sugar(int day,
   out.nitrogen_capacity_vector.roots[days_gone + day]    = nitrogen_capacity.roots;
   out.nitrogen_capacity_vector.diameter[days_gone + day] = nitrogen_capacity.wall;
   out.nitrogen_capacity_vector.height[days_gone + day]   = nitrogen_capacity.height;
+  out.nitrogen_capacity_vector.mycorrhiza[days_gone + day] = nitrogen_capacity.ecto;
 
   // Uptake structure
   out.uptake_vector.ectomycorrhizal_transfer[days_gone + day] = uptake.ectomycorrhizal_transfer;

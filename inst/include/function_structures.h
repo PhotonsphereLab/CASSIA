@@ -45,6 +45,25 @@ struct growth_state {
   // yet to set tomorrow's value).
   double N_retranslocated_today = 0.0;
 
+  // Mycorrhiza's own standing nitrogen account (2026-12-03), separate
+  // from the tree's shared nitrogen_balance - credited by the nitrogen
+  // the fungus keeps for itself (uptake.ectomycorrhizal_uptake minus
+  // uptake.ectomycorrhizal_transfer, the fraction actually handed to the
+  // tree; sugar_model.cpp's nitrogen_uptake()), debited by its own
+  // growth's N cost (actual_growth.cpp). Drives nitrogen_capacity.ecto
+  // instead of a slice of the tree's pool, so mycorrhiza's nitrogen
+  // status no longer depends on the tree's.
+  double mycorrhiza_nitrogen_balance = 0.0;
+
+  // Mycorrhiza's own standing carbon account (2026-12-03) - credited by
+  // today's realized sugar investment (myco_allocation_today,
+  // sugar_model.cpp), debited by whatever of it is actually converted to
+  // growth (actual_growth.cpp). Floored at 0 each day, which also means
+  // a single day's negative myco_allocation_today (possible since it is
+  // derived from PF, which is not always non-negative) just draws the
+  // standing balance down rather than ever producing negative growth.
+  double mycorrhiza_carbon_balance = 0.0;
+
   // Ring width
   double n_E_tot = 0.0;
   double n_W_tot = 0.0;

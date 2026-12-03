@@ -126,6 +126,8 @@ double nitrogen_storage(
     storage_capcity = 4.5;
   } else if (organ == "roots") {
     storage_capcity = 3.0;            // TODO: find a better value for this!
+  } else if (organ == "mycorrhiza") {
+    storage_capcity = 3.0;            // TODO: find a better value - same placeholder as theta_N_myco (actual_growth.cpp), no literature source found
   } else if (organ == "all") {
     // TODO: Average of the biomass
     storage_capcity = 4.0;
@@ -134,7 +136,14 @@ double nitrogen_storage(
   if (nitrogen_balance > storage_capcity) {
     out = 1.0;
   } else {
-    out = std::min(nitrogen_balance/storage_capcity, 1.0);
+    // Floored at 0, not just capped at 1 - a negative nitrogen_balance
+    // (always possible for the tree's shared pool; now also possible for
+    // mycorrhiza_nitrogen_balance, which has no hard floor of its own)
+    // would otherwise return a negative capacity ratio, turning into
+    // negative growth wherever it's multiplied against a potential
+    // growth amount (found 2026-12-03 while verifying the mycorrhiza
+    // nitrogen balance - see actual_growth.cpp's Mycorrhiza section).
+    out = std::max(0.0, std::min(nitrogen_balance/storage_capcity, 1.0));
   }
 
   return(out);
@@ -356,7 +365,7 @@ void sugar_model(int day,
                  bool new_sugar_model,
                  bool storage_reset,
 
-                 const growth_state& tree_state,
+                 growth_state& tree_state,
                  double& nitrogen_balance,
                  double& winter_state,
                  uptake_structre& uptake,
@@ -415,9 +424,16 @@ void sugar_model(int day,
       nitrogen_capacity.wall    = nitrogen_storage(nitrogen_balance/5.0, "wall");
       nitrogen_capacity.height  = nitrogen_storage(nitrogen_balance/5.0, "height");
       nitrogen_capacity.roots   = nitrogen_storage(nitrogen_balance/5.0, "roots");
+      // Own standing account (2026-12-03), not a slice of the tree's
+      // nitrogen_balance - mycorrhiza used to reuse nitrogen_capacity.roots
+      // outright, then briefly a 1/5 share of the tree's own balance;
+      // tree_state.mycorrhiza_nitrogen_balance (function_structures.h) is
+      // credited/debited independently (credited just below from what the
+      // fungus keeps of its own uptake; debited in actual_growth.cpp).
+      nitrogen_capacity.ecto    = nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, "mycorrhiza");
     } else {
       nitrogen_capacity.needles = nitrogen_capacity.bud = nitrogen_capacity.wall =
-        nitrogen_capacity.height = nitrogen_capacity.roots = 1.0;
+        nitrogen_capacity.height = nitrogen_capacity.roots = nitrogen_capacity.ecto = 1.0;
     }
 
     /*
@@ -487,6 +503,12 @@ void sugar_model(int day,
         myco_allocation = std::min(constant_excess(nitrogen_target, uptake.root_uptake, uptake.ectomycorrhizal_uptake, sugar.surplus, half_sat_myco), sugar_to_invest);
       }
     }
+
+    // Carries today's realized sugar investment in mycorrhiza through to
+    // actual_growth.cpp (passed on as its own myco_allocation_today
+    // argument, not through storage_term/nitrogen_capacity - those stay
+    // pure per-organ ratios).
+    sugar.mycorrhiza = myco_allocation;
 
     /*
      * Myco Allocation
@@ -630,6 +652,13 @@ void sugar_model(int day,
         4.5/1000.0/0.5 * xylem_sh_share * (std::min(storage_term.xylem_sh, nitrogen_capacity.wall) * tree_state.wall +
         std::min(storage_term.xylem_sh, nitrogen_capacity.height) * tree_state.height) -
         3.0/1000.0/0.5 * std::min(storage_term.roots, nitrogen_capacity.roots) * tree_state.roots;
+
+      // Mycorrhiza's own nitrogen account (2026-12-03): credited by what
+      // the fungus keeps of its own uptake rather than transfers to the
+      // tree (uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer,
+      // nitrogen_uptake() above) - same one-day lag as uptake.total_uptake
+      // just above. Debited in actual_growth.cpp once today's growth is known.
+      tree_state.mycorrhiza_nitrogen_balance += uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer;
     }
 
     /*
@@ -950,6 +979,10 @@ void sugar_model(int day,
           4.5/1000.0/0.5 * std::min(storage, nitrogen_capacity_all) * tree_state.height -
           4.5/1000.0/0.5 * std::min(storage, nitrogen_capacity_all) * tree_state.diameter -
           3.0/1000.0/0.5 * std::min(storage, nitrogen_capacity_all) * tree_state.roots;
+
+        // Mycorrhiza's own nitrogen account (2026-12-03) - see the
+        // organ-level branch's identical comment above.
+        tree_state.mycorrhiza_nitrogen_balance += uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer;
       }
 
       sugar_all = sugar.needles + PF - tree_state.use + tree_state.release - std::min(storage_term.respiration, nitrogen_capacity_all) * tree_state.Rm_a -
@@ -1015,6 +1048,9 @@ void sugar_model(int day,
     nitrogen_capacity.wall    = nitrogen_capacity_all;
     nitrogen_capacity.height  = nitrogen_capacity_all;
     nitrogen_capacity.roots   = nitrogen_capacity_all;
+    // Own standing account (2026-12-03), not nitrogen_capacity_all - see
+    // the organ-level branch's identical comment above.
+    nitrogen_capacity.ecto    = nitrogen_change ? nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, "mycorrhiza") : 1.0;
 
     if ((sugar.needles <= 0) && (starch.needles <= 0)) {
       std::cout << "Day: " << day << " No Storage! Plant died" << "\n";
@@ -1028,6 +1064,9 @@ void sugar_model(int day,
     sugar.roots = 0.0;
     sugar.xylem_sh = 0.0;
     sugar.xylem_st = 0.0;
+    // Carries today's realized sugar investment in mycorrhiza through to
+    // actual_growth.cpp (passed on as its own myco_allocation_today
+    // argument there).
     sugar.mycorrhiza = myco_allocation;
 
     starch.needles = starch_all;

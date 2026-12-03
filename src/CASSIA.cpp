@@ -845,7 +845,8 @@ static void cassia_step(CassiaRun& run) {
                     tree_state,
                     all_out,
                     boolsettings,
-                    nitrogen_capacity);
+                    nitrogen_capacity,
+                    sugar.mycorrhiza);
 
       /*
        * Updating some parameters

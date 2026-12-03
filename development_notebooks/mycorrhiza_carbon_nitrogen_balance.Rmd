@@ -1,0 +1,291 @@
+---
+title: "Mycorrhiza: its own turnover, carbon balance, and nitrogen balance"
+author: "Joanna"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      fig.width = 12, fig.height = 5)
+```
+
+## What this covers
+
+CASSIA's mycorrhiza biomass used to be a bit-for-bit copy of root biomass: same
+potential growth, same sugar-availability gate, same nitrogen-capacity gate,
+same turnover rate (`orchimic/TASKS.md` task #7: "check the mycorrhizal growth
+and turnover, and implement something more sensible"). This notebook documents
+the redesign done 2026-12-03, equation by equation, as a record of what
+actually changed and why, separate from the narrative write-up in
+`manuscript/paper_plan.Rmd`'s Working Notes.
+
+Reference design: Plant-FATE's belowground economy
+(`~/Documents/Austria/Plant-FATE/src/plant_architecture.cpp:208-533`) gives
+mycorrhiza dedicated structural + labile C/N pools and Liebig-limited growth
+from actual carbon exported vs. nitrogen actually captured, rather than a copy
+of root growth. The three pieces below bring CASSIA to the same standard.
+
+---
+
+## 1. Mycorrhiza turnover: its own rate
+
+Previously, mycorrhiza litter reused whatever rate governed root litter
+outright - i.e. assumed the fungal partner dies at exactly the fine-root rate.
+Both are now independent:
+
+$$
+L_{\text{root}}(t) = \begin{cases}
+\dfrac{1}{\lambda_{\text{root}}} \cdot \dfrac{1}{183} \cdot C_{\text{root}}(t) \cdot b(t) & 121 \le \text{DOY} \le 303 \\[6pt]
+0 & \text{otherwise}
+\end{cases}
+\qquad
+L_{\text{myco}}(t) = \begin{cases}
+\dfrac{1}{\lambda_{\text{myco}}} \cdot \dfrac{1}{183} \cdot C_{\text{myco}}(t) & 121 \le \text{DOY} \le 303 \\[6pt]
+0 & \text{otherwise}
+\end{cases}
+$$
+
+where $C_{\text{root}}(t)$/$C_{\text{myco}}(t)$ are the standing pools
+(`culm_growth.roots`/`culm_growth.mycorrhiza`), $b(t)$ is the pipe-model litter
+boost (roots only - no analogue exists for mycorrhiza), and:
+
+- $\lambda_{\text{root}}$ = `parameters.root_lifetime` (years) - see Section 4
+  for why this is no longer a separate `root_turnover_years`.
+- $\lambda_{\text{myco}}$ = `parameters.mycorrhiza_turnover_years`, default
+  $\frac{50}{365.25} \approx 0.137$ yr. Meyer et al. (2010)'s extraradical
+  mycelium (ERM - the hyphal network, the structure CASSIA's lumped
+  "mycorrhiza" pool most plausibly represents, since it is grown via a direct
+  sugar allocation rather than tracked as colonized root tissue) turnover
+  range of 10-100 days; 50 days is the midpoint, matching the value already
+  used for this in the disconnected Mycofon parameter set
+  (`data-raw/Mycorrhizal_Model_Parameters.R`: `turnover_ERM = 1/50`). The same
+  source's fungal *mantle* turnover (625 days, same order of magnitude as
+  root turnover itself) is the alternative reading if this pool is meant to
+  represent root-associated fungal sheath rather than free hyphae - not used
+  here, flagged in case it's reconsidered.
+
+Confirmed on a Hyde test run (`root_turnover = TRUE`, 2015-2017): standing
+mycorrhiza biomass equilibrates roughly 19x lower (1.95 $\to$ 0.10 kg/tree)
+while total litter over the run roughly doubles (1.88 $\to$ 3.72 kg) - the
+expected signature of a smaller, faster-cycling pool.
+
+---
+
+## 2. Mycorrhiza carbon balance
+
+Growth used to be a direct copy of root's potential growth (`growth.cpp`:
+`state.ecto = GR`), with no mechanistic link to the fungal partner's own carbon
+economy at all. Mycorrhiza now has its own standing carbon account,
+$B_C(t)$, credited daily and drawn down for growth:
+
+$$
+B_C(t) = \max\bigl(0,\; B_C(t-1) + A(t)\bigr)
+$$
+
+$A(t)$ is `myco_allocation_today` - `sugar_model.cpp`'s existing
+`myco_allocation`, the sugar the tree actually invests in the fungus that day
+(already gated by its own threshold logic: allocation only occurs once the
+needle sugar/starch pool exceeds `sugar00 + starch00 + mycorrhiza_threshold`,
+scaled by `PF * growth_myco`). $A(t)$ can be *slightly negative* - it derives
+from $PF$ (the day's photosynthesis flux), which is not always non-negative -
+so the floor is applied to the **balance**, not to growth itself: a negative
+$A(t)$ just draws the standing reserve down, never produces negative growth
+on its own.
+
+Growth draws down only a fraction of the balance per day, gated by mycorrhiza's
+own nitrogen capacity $f_N(t)$ (Section 3):
+
+$$
+r = \frac{1}{365.25 \cdot \lambda_{\text{myco}}}
+\qquad\qquad
+G(t) = B_C(t) \cdot r \cdot f_N(t)
+\qquad\qquad
+B_C(t) \leftarrow B_C(t) - G(t)
+$$
+
+$r$ (`myco_daily_release_rate`) reuses $\lambda_{\text{myco}}$ from Section 1
+as a growth-rate ceiling, not just a death rate - mirroring how
+`root_lifetime` already plays a dual role for roots (`growth.cpp`:
+$G_R = L_{R0}/\lambda_{\text{root}}$, Section 4). **This is not cosmetic - it
+fixes a real bug.** Without an independent rate ceiling, $G(t) = B_C(t) \cdot
+f_N(t)$ directly, and whenever nitrogen isn't limiting ($f_N = 1$, the default
+`nitrogen_change = FALSE` configuration) that collapses to $G(t) = B_C(t)$,
+emptying the entire balance *every single day* - defeating the point of it
+being a persisting state at all. With the rate ceiling, only
+$r \approx 1/50 \approx 2\%$ of the balance converts per day even at full
+capacity, giving the reserve a residence time matching its own turnover
+timescale.
+
+---
+
+## 3. Mycorrhiza nitrogen balance
+
+Nitrogen capacity for mycorrhiza went through three iterations before landing
+on a genuinely independent account:
+
+1. Reused `nitrogen_capacity.roots` outright (the original state).
+2. Reused a $1/5$ share of the tree's own shared `nitrogen_balance` (an
+   intermediate draft) - still wrong, since it ties the fungus's nitrogen
+   status to the tree's.
+3. **Current**: its own standing account, $B_N(t)$, mirroring how the tree's
+   own `nitrogen_balance` already works, but populated from quantities the
+   symbiosis mechanism already computes:
+
+$$
+B_N(t) = B_N(t-1) + \bigl[U_{\text{ecto}}(t-1) - T_{\text{ecto}}(t-1)\bigr]
+\qquad\qquad
+B_N(t) \leftarrow B_N(t) - \frac{\theta_{N,\text{myco}}}{1000\,\sigma_C}\, G(t)
+$$
+
+- $U_{\text{ecto}}$ = `uptake.ectomycorrhizal_uptake` - the total nitrogen the
+  fungus captures from the soil (Franklin 2014 Michaelis-Menten form,
+  `nitrogen_uptake()`).
+- $T_{\text{ecto}}$ = `uptake.ectomycorrhizal_transfer` - the fraction of that
+  actually handed over to the tree,
+  $T_{\text{ecto}} = \tau(A_{\text{sugar}}) \cdot U_{\text{ecto}}$, where
+  $\tau$ is a saturating function of the sugar payment
+  (`nitrogen_transfer_from_mycorrhiza()`, half-saturation $5\times10^{-5}$).
+  So $U_{\text{ecto}} - T_{\text{ecto}}$ is precisely what the fungus *keeps*
+  for itself - the right credit term, already sitting in the existing uptake
+  struct, no new uptake mechanism needed. One-day lag, same convention the
+  tree's own `nitrogen_balance` update already uses (uptake is computed from
+  the *previous* day's biomass/sugar state).
+- $\theta_{N,\text{myco}}$ = `theta_N_myco` = 3.0 mg N/g dry mass (placeholder,
+  no literature source - same value already used for mycorrhiza litter N in
+  `actual_growth.cpp`). $\sigma_C$ = `carbon_share` = 0.5. Same
+  per-unit-growth N-cost formula every other organ's own debit already uses.
+
+$B_N(t)$ then drives mycorrhiza's own capacity via a new `nitrogen_storage()`
+case:
+
+$$
+f_N(t) = \begin{cases}
+1 & B_N(t) > \kappa \\[4pt]
+\max\!\bigl(0,\ \min(B_N(t)/\kappa,\ 1)\bigr) & B_N(t) \le \kappa
+\end{cases}
+\qquad \kappa_{\text{myco}} = 3.0 \text{ mg N/g}
+$$
+
+($\kappa_{\text{myco}}$ is a placeholder, coincidentally the same number
+`"roots"`'s own threshold already used in this function - not a deliberate
+link, both independently unsourced.)
+
+### The floor on $f_N$ is not cosmetic either
+
+`nitrogen_storage()` originally only capped the *upper* bound at 1 -
+`std::min(balance/\kappa, 1.0)` - with no lower bound. A negative balance
+would therefore return a **negative** capacity, which turns into negative
+growth wherever it is multiplied against a potential-growth amount. This
+affects every organ that calls this function, not just mycorrhiza, but was
+latent until now: the tree's shared `nitrogen_balance` apparently never
+actually ran negative in validated runs, while $B_N$ above has no floor of
+its own (the debit is unconditional; the credit only fires when
+`nitrogen_change = TRUE`) and is more volatile. Fixed at the shared function:
+
+$$
+f_N = \max\!\bigl(0,\ \min(\text{balance}/\kappa,\ 1)\bigr)
+$$
+
+---
+
+## 4. Side effect: `root_lifetime` and `root_turnover_years` merged
+
+These were two separately-fit numbers for the same underlying quantity (fine-
+root lifespan), used in different formulas:
+
+$$
+L_R = \frac{L_{R0}}{\lambda_{\text{root}}} \quad (\texttt{growth.cpp},\ \texttt{root\_as\_Ding = FALSE})
+\qquad\qquad
+\frac{1}{\lambda_{\text{root}}} \cdot \frac{1}{183} \quad (\texttt{actual\_growth.cpp}, \text{litter})
+$$
+
+`root_lifetime` (Leppälammi-Kujansuu et al. 2014: 1.7/2.01/2 years for
+Hyde/Lettosuo/Väriö) fed the growth-rate formula (dead by default,
+`root_as_Ding` defaults `TRUE`); `root_turnover_years` (3 years for Hyde, `NA`
+elsewhere) fed the litter formula as a placeholder pending exactly the fit
+`root_lifetime` already had. `actual_growth.cpp` now reads `root_lifetime` for
+both roles; `root_turnover_years`'s row in `parameters_p` is left `NA` rather
+than removed, so no row indices shift. Side effect: this also fills in real
+Lettosuo/Väriö root-litter rates that were previously `NA`.
+
+---
+
+## 5. Verification
+
+```{r verify, eval=FALSE}
+library(CASSIA)
+data(weather_original)
+weather_original$dates <- as.Date(
+  strptime(paste(rep(2015:2017, times = c(365, 366, 365)), weather_original$X),
+           format = "%Y %j"))
+
+out <- CASSIA_cpp(weather = weather_original, site = "Hyde", tests = TRUE,
+                   root_turnover = TRUE, nitrogen_change = TRUE)
+
+# n_M_pot (Sugar df): mycorrhiza's own nitrogen capacity, f_N(t) above.
+# Starts at 0, ramps smoothly as B_N accumulates, genuinely limits growth
+# on 612/1096 days in this 3-year run - not a no-op.
+summary(out$Sugar$n_M_pot)
+
+# No negative growth anywhere, under default settings or under a
+# deliberate soil-N-starvation stress test (weather$AvailableN forced to
+# ~0, which drives f_N toward 0 and keeps it there for the whole run).
+sum(out$Turnover$mycorrhiza_growth < 0)
+```
+
+Results actually obtained this session:
+
+- Default config (`nitrogen_change = FALSE`): 913/1096 days nonzero
+  mycorrhiza growth (vs. 423/1096 before the carbon-balance fix, when growth
+  was all-or-nothing on the raw daily flux), 0 negative days, final standing
+  mycorrhiza 0.72 kg/tree.
+- `nitrogen_change = TRUE`: `n_M_pot` ramps 0 $\to$ 1 over the first ~310
+  days then mostly saturates; 612/1096 days genuinely below full capacity; 0
+  negative days.
+- Soil-N-starvation stress test (`weather$AvailableN` forced to
+  $10^{-8}$/$10^{-6}$): `n_M_pot` collapses to and stays near 0 for the whole
+  run; growth stays tiny but non-negative throughout; no NaNs.
+- `development_notebooks/tests_c++_against_R.Rmd` re-run clean after every
+  change in this notebook.
+
+### Real bugs caught during this work (not just written and assumed correct)
+
+1. Negative daily mycorrhiza growth from $A(t)$ occasionally being negative -
+   fixed by flooring $B_C$, not $G$.
+2. $B_C$ draining to exactly 0 every day whenever nitrogen isn't limiting -
+   fixed by the turnover-rate-based release ceiling (Section 2).
+3. $f_N$ able to go negative for *any* organ given a negative input balance -
+   fixed at the shared `nitrogen_storage()` function (Section 3).
+4. Two real C++ compile errors (`Settings` has no `nitrogen_change` member;
+   `tree_state` was `const` in `sugar_model()`, needed loosening to mutate the
+   new balances) masked for a while by a background-build-tool reliability
+   issue that reported "success" on builds that had actually failed or been
+   killed mid-compile - caught via git-stash A/B testing once a segfault made
+   no sense given the diff. Lesson: always verify a rebuild by grepping its
+   log for `ERROR`/`* DONE`, never by trusting a reported exit code alone.
+5. `n_M_pot`, a Sugar-output column for exactly this capacity, existed in
+   `output_functions.cpp` but was never actually populated
+   (`double_to_vector.cpp`) - an unrelated pre-existing gap found while trying
+   to verify step 3 behaviorally, fixed in passing.
+
+---
+
+## Open items
+
+- $\lambda_{\text{myco}}$, $\kappa_{\text{myco}}$, $\theta_{N,\text{myco}}$
+  are all placeholders (Meyer 2010's ERM figure for the first; no literature
+  source at all for the latter two) - none of this is calibrated against real
+  data yet, same caveat as everything else new in `orchimic/TASKS.md`.
+- Per-biomass uptake *kinetics* are deliberately left equal between roots and
+  mycorrhiza (unchanged) - Plant-FATE's own design notes
+  (`notes_root_no_belowground_economy.md`) make the same choice deliberately
+  (the modeled ectomycorrhizal advantage is surface area, not kinetics),
+  matching CASSIA's existing Franklin (2014)-based uptake side.
+- The mantle-vs-ERM reading of $\lambda_{\text{myco}}$ (Section 1) is worth
+  revisiting if/when there's a clearer idea of which fungal structure the
+  lumped `mycorrhiza` pool is meant to represent.

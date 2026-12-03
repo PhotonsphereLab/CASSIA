@@ -9,7 +9,8 @@ void actual_growth(int day,
                    growth_state& tree_state,
                    output_vector& all_out,
                    Settings boolsettings,
-                   growth_out nitrogen_capacity) {
+                   growth_out nitrogen_capacity,
+                   double myco_allocation_today) {
 
   // Nitrogen content of litter, net of retranslocation (2026-11-05).
   // N:C thresholds and retranslocation fractions are real, sourced
@@ -76,17 +77,50 @@ void actual_growth(int day,
   /*
    * Mycorrhiza
    *
-   * No dedicated nitrogen-capacity threshold exists for mycorrhiza (see
-   * nitrogen_storage() in sugar_model.cpp); it is gated the same way as
-   * roots, immediately above.
+   * Previously a bit-for-bit copy of roots' growth (growth.cpp set
+   * state.ecto = GR, the same value as state.roots) gated by the same
+   * generic sugar-availability ratio and nitrogen-capacity threshold
+   * used for roots. Mycorrhiza now has its own standing carbon account
+   * (tree_state.mycorrhiza_carbon_balance, function_structures.h) rather
+   * than growing from a raw daily flux or a copy of root growth: credited
+   * by myco_allocation_today (sugar_model.cpp's myco_allocation, an
+   * explicit argument since it's an absolute realized carbon amount, not
+   * a 0-1 ratio like the storage struct's other per-organ fields), gated
+   * by its own nitrogen capacity (nitrogen_capacity.ecto, driven by its
+   * own standing nitrogen account, tree_state.mycorrhiza_nitrogen_balance
+   * - see sugar_model.cpp), then debited by whatever of the balance is
+   * actually converted to growth. Flooring the balance at 0 before
+   * computing growth (rather than flooring the growth itself) means a
+   * single day's negative myco_allocation_today (PF, the photosynthesis
+   * flux it is derived from, is not always non-negative) just draws the
+   * standing balance down instead of ever producing negative growth, and
+   * whatever nitrogen limitation leaves unconverted stays banked for
+   * later days rather than being lost. growth.cpp no longer sets
+   * state.ecto at all.
+   *
+   * Growth draws down only a 1/mycorrhiza_turnover_years (in days)
+   * fraction of the standing balance per day, not the whole thing - a
+   * genuine carbon-availability ceiling independent of nitrogen, the
+   * same role root.lifetime plays for roots' own growth-rate formula
+   * (growth.cpp's GR). Without this, nothing would stop every day's
+   * entire balance converting to growth whenever nitrogen isn't limiting
+   * (nitrogen_capacity.ecto = 1), leaving the balance unable to ever
+   * actually persist as a reserve.
    */
-  double storage_mycorrhiza;
-  if (boolsettings.organ_level_sugar) {
-    storage_mycorrhiza = storage.roots;
-  } else {
-    storage_mycorrhiza = storage.needles;
-  }
-  tree_state.ecto = tree_state.ecto * std::min(storage_mycorrhiza, nitrogen_capacity.roots);
+  double myco_daily_release_rate = 1.0 / (parameters.mycorrhiza_turnover_years * 365.25);
+  tree_state.mycorrhiza_carbon_balance = std::max(0.0, tree_state.mycorrhiza_carbon_balance + myco_allocation_today);
+  tree_state.ecto = tree_state.mycorrhiza_carbon_balance * myco_daily_release_rate * nitrogen_capacity.ecto;
+  tree_state.mycorrhiza_carbon_balance -= tree_state.ecto;
+
+  // Debit mycorrhiza's own nitrogen account for today's growth (credited
+  // in sugar_model.cpp from what the fungus keeps of its own uptake) -
+  // same theta_N_myco-based per-unit-growth cost every other organ's own
+  // nitrogen_balance debit uses. Not gated on nitrogen_change - unlike
+  // that debit, this one is harmless to leave unconditional: the balance
+  // is only ever read (sugar_model.cpp's nitrogen_capacity.ecto) when
+  // nitrogen_change is true, since nitrogen_change = false forces
+  // nitrogen_capacity.ecto to 1.0 unconditionally either way.
+  tree_state.mycorrhiza_nitrogen_balance -= parameters.theta_N_myco / 1000.0 / parameters.carbon_share * tree_state.ecto;
 
   /*
    * GD
