@@ -91,59 +91,24 @@ double respiration_check(double storage_term, double lower_bound) {
  * === Nitrogen Storage ===
  */
 
+// storage_capacity: organ's tissue N-content capacity threshold (mg N/g dry
+// mass) - a real CASSIA_parameters field per organ (theta_N_*), not a
+// hardcoded per-organ switch as of 2026-12-03, so it is fittable without
+// recompiling.
 double nitrogen_storage(
     double nitrogen_balance,
-    std::string organ
+    double storage_capacity
 ) {
-
   double out;
 
-  /*
-   Korhonen et al. 2013, N mg g−1
-   *
-   Needles          4.9 ± 0.3
-   Large branches   4.7 ± 0.1
-   Small branches   4.4 ± 0.3
-   Bark             3.7 ± 0.2
-   Cones and seeds  2.1 ± 0.2
-   *
-   *
-   Ding 2019
-   *
-   Root             TOOD
-   *
-   */
-
-
-  double storage_capcity = 0.0;
-  if (organ == "needles") {
-    storage_capcity = 4.9;
-  } else if (organ == "bud") {
-    storage_capcity = 2.1;
-  } else if (organ == "wall") {
-    storage_capcity = 4.5;
-  } else if (organ == "height") {
-    storage_capcity = 4.5;
-  } else if (organ == "roots") {
-    storage_capcity = 3.0;            // TODO: find a better value for this!
-  } else if (organ == "mycorrhiza") {
-    storage_capcity = 3.0;            // TODO: find a better value - same placeholder as theta_N_myco (actual_growth.cpp), no literature source found
-  } else if (organ == "all") {
-    // TODO: Average of the biomass
-    storage_capcity = 4.0;
-  }
-
-  if (nitrogen_balance > storage_capcity) {
+  if (nitrogen_balance > storage_capacity) {
     out = 1.0;
   } else {
     // Floored at 0, not just capped at 1 - a negative nitrogen_balance
-    // (always possible for the tree's shared pool; now also possible for
-    // mycorrhiza_nitrogen_balance, which has no hard floor of its own)
     // would otherwise return a negative capacity ratio, turning into
     // negative growth wherever it's multiplied against a potential
-    // growth amount (found 2026-12-03 while verifying the mycorrhiza
-    // nitrogen balance - see actual_growth.cpp's Mycorrhiza section).
-    out = std::max(0.0, std::min(nitrogen_balance/storage_capcity, 1.0));
+    // growth amount. 2026-12-03.
+    out = std::max(0.0, std::min(nitrogen_balance/storage_capacity, 1.0));
   }
 
   return(out);
@@ -416,21 +381,21 @@ void sugar_model(int day,
     // When nitrogen tracking is off, capacity must not limit growth (matches the non-organ-level path below).
     if (nitrogen_change) {
       // Evenly split across the 5 pools (same convention as the whole-tree
-      // branch, sugar_model.cpp:883), compared against each organ's own
-      // tissue N-content threshold (Korhonen et al. 2013, nitrogen_storage()
-      // above) instead of the shared "all" placeholder.
-      nitrogen_capacity.needles = nitrogen_storage(nitrogen_balance/5.0, "needles");
-      nitrogen_capacity.bud     = nitrogen_storage(nitrogen_balance/5.0, "bud");
-      nitrogen_capacity.wall    = nitrogen_storage(nitrogen_balance/5.0, "wall");
-      nitrogen_capacity.height  = nitrogen_storage(nitrogen_balance/5.0, "height");
-      nitrogen_capacity.roots   = nitrogen_storage(nitrogen_balance/5.0, "roots");
+      // branch below), compared against each organ's own tissue N-content
+      // threshold (theta_N_*, Korhonen et al. 2013 where sourced) instead
+      // of the shared "all" placeholder.
+      nitrogen_capacity.needles = nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_needles);
+      nitrogen_capacity.bud     = nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_bud);
+      nitrogen_capacity.wall    = nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_wall);
+      nitrogen_capacity.height  = nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_height);
+      nitrogen_capacity.roots   = nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_roots);
       // Own standing account (2026-12-03), not a slice of the tree's
       // nitrogen_balance - mycorrhiza used to reuse nitrogen_capacity.roots
       // outright, then briefly a 1/5 share of the tree's own balance;
       // tree_state.mycorrhiza_nitrogen_balance (function_structures.h) is
       // credited/debited independently (credited just below from what the
       // fungus keeps of its own uptake; debited in actual_growth.cpp).
-      nitrogen_capacity.ecto    = nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, "mycorrhiza");
+      nitrogen_capacity.ecto    = nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco);
     } else {
       nitrogen_capacity.needles = nitrogen_capacity.bud = nitrogen_capacity.wall =
         nitrogen_capacity.height = nitrogen_capacity.roots = nitrogen_capacity.ecto = 1.0;
@@ -947,7 +912,7 @@ void sugar_model(int day,
     } else {
       storage = std::max(0.0 , std::min(1.0 , ak * (1.0 - 1.0 / exp(parameters.alfa * (sugar.needles + starch.needles - parameters.Wala)))));
       // Without nitrogen model, capacity is always 1 (matches original R model)
-      nitrogen_capacity_all = nitrogen_change ? nitrogen_storage(nitrogen_balance/5.0, "all") : 1.0;
+      nitrogen_capacity_all = nitrogen_change ? nitrogen_storage(nitrogen_balance/5.0, parameters.theta_N_all) : 1.0;
       if ((sugar.needles + starch.needles) < 0.1) {
         storage_term.respiration = 0.0;
       } else {
@@ -1050,7 +1015,7 @@ void sugar_model(int day,
     nitrogen_capacity.roots   = nitrogen_capacity_all;
     // Own standing account (2026-12-03), not nitrogen_capacity_all - see
     // the organ-level branch's identical comment above.
-    nitrogen_capacity.ecto    = nitrogen_change ? nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, "mycorrhiza") : 1.0;
+    nitrogen_capacity.ecto    = nitrogen_change ? nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco) : 1.0;
 
     if ((sugar.needles <= 0) && (starch.needles <= 0)) {
       std::cout << "Day: " << day << " No Storage! Plant died" << "\n";

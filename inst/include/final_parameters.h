@@ -187,13 +187,18 @@ struct CASSIA_parameters {
   double xi_offset_litter;
 
   // Mycorrhizal turnover time (years), actual_growth.cpp's root_turnover
-  // daily litter fraction. Previously mycorrhiza_litter reused
-  // root_lifetime (then still named root_turnover_years) outright (same
-  // rate as fine roots); this is now a separate, genuinely faster rate -
-  // Meyer et al. (2010)'s extraradical mycelium (ERM) turnover of 10-100
-  // days (50-day midpoint used here), not root tissue's own multi-year
-  // turnover. See data-raw/building_data.R for the full citation/caveats.
+  // daily litter fraction. 2026-12-03, Meyer et al. (2010).
   double mycorrhiza_turnover_years;
+
+  // sugar_model.cpp's nitrogen_storage(): tissue N-content capacity
+  // thresholds (mg N/g dry mass), one per organ, now real parameters
+  // instead of hardcoded literals - needles/roots/mycorrhiza reuse the
+  // existing theta_N_needles/theta_N_roots/theta_N_myco above rather than
+  // a separate number. 2026-12-03.
+  double theta_N_bud;
+  double theta_N_wall;
+  double theta_N_height;
+  double theta_N_all;
 };
 
 struct CASSIA_common {

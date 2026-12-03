@@ -309,6 +309,14 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.xi_offset_litter = temp140[0];
   std::vector<double> temp142 = input_parameters["mycorrhiza_turnover_years"];
   out.mycorrhiza_turnover_years = temp142[0];
+  std::vector<double> temp143 = input_parameters["theta_N_bud"];
+  out.theta_N_bud = temp143[0];
+  std::vector<double> temp144 = input_parameters["theta_N_wall"];
+  out.theta_N_wall = temp144[0];
+  std::vector<double> temp145 = input_parameters["theta_N_height"];
+  out.theta_N_height = temp145[0];
+  std::vector<double> temp146 = input_parameters["theta_N_all"];
+  out.theta_N_all = temp146[0];
 
   return out;
 }

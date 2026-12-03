@@ -157,25 +157,69 @@ $$
   struct, no new uptake mechanism needed. One-day lag, same convention the
   tree's own `nitrogen_balance` update already uses (uptake is computed from
   the *previous* day's biomass/sugar state).
-- $\theta_{N,\text{myco}}$ = `theta_N_myco` = 3.0 mg N/g dry mass (placeholder,
-  no literature source - same value already used for mycorrhiza litter N in
-  `actual_growth.cpp`). $\sigma_C$ = `carbon_share` = 0.5. Same
-  per-unit-growth N-cost formula every other organ's own debit already uses.
+- $\theta_{N,\text{myco}}$ = `theta_N_myco` = 42.5 mg N/g dry mass (see below
+  for sourcing). $\sigma_C$ = `carbon_share` = 0.5. Same per-unit-growth
+  N-cost formula every other organ's own debit already uses.
 
-$B_N(t)$ then drives mycorrhiza's own capacity via a new `nitrogen_storage()`
-case:
+$B_N(t)$ then drives mycorrhiza's own capacity via `nitrogen_storage()`:
 
 $$
 f_N(t) = \begin{cases}
 1 & B_N(t) > \kappa \\[4pt]
 \max\!\bigl(0,\ \min(B_N(t)/\kappa,\ 1)\bigr) & B_N(t) \le \kappa
 \end{cases}
-\qquad \kappa_{\text{myco}} = 3.0 \text{ mg N/g}
+\qquad \kappa_{\text{myco}} = \theta_{N,\text{myco}} = 42.5 \text{ mg N/g}
 $$
 
-($\kappa_{\text{myco}}$ is a placeholder, coincidentally the same number
-`"roots"`'s own threshold already used in this function - not a deliberate
-link, both independently unsourced.)
+### `kappa`/`theta_N_*`: real parameters, real values, one still-open caveat
+
+`nitrogen_storage()` used to switch on a hardcoded per-organ string internally
+(`needles`/`bud`/`wall`/`height`/`roots`/`mycorrhiza`/`all`, each with its own
+literal number). It now just takes the threshold as an argument, and every
+organ passes its own real `theta_N_*` `CASSIA_parameters` field - fittable
+without recompiling, like `theta_N_needles`/`theta_N_roots`/`theta_N_myco`
+already were. Needles/roots/mycorrhiza reuse those three directly rather than
+a separate number; `theta_N_bud`/`theta_N_wall`/`theta_N_height`/`theta_N_all`
+are new fields, unchanged in value from the prior hardcoded defaults.
+
+Two real value updates came out of this:
+
+- **Roots' threshold changes from 3.0 to 7.7** - its own real
+  Helmisaari (2007)/Korhonen (2013)-sourced value, the same number
+  `theta_N_roots` already used for litter-N. The old 3.0 was a stale,
+  independently-drifting placeholder (flagged "TODO: find a better value for
+  this!") - needles' threshold had already quietly matched `theta_N_needles`
+  exactly (4.9, no separate number), so this appears to be the pattern the
+  mechanism was always meant to follow.
+- **`theta_N_myco` becomes 42.5 mg N/g** (was 3.0, an unsourced placeholder) -
+  Plant-FATE's `nc_myco` (structural tissue N:C incorporation stoichiometry,
+  0.085 kg N/kg C), cited to **Högberg, Högberg, Wallander & Nilsson (2021,
+  *New Phytologist*)**, "Carbon-nitrogen relations of ectomycorrhizal
+  mycelium across a natural nitrogen supply gradient in boreal forest" (same
+  biome as Hyde/Lettosuo/Väriö), converted via CASSIA's own tissue carbon
+  fraction: $0.085 \times \sigma_C = 0.085 \times 0.5 = 0.0425$ kg N/kg $=
+  42.5$ mg N/g. (Plant-FATE's own free-N-pool ratio, `nc_ecm_min`/`nc_ecm_max`
+  = 0.025-0.1, same citation, is conceptually closer to what `kappa` wants -
+  a threshold on a standing reserve, not tissue composition - but it's N per
+  *reserve carbon*, not dry mass, so it has no clean conversion into this
+  parameter's units. `nc_myco` is the one quantity from Plant-FATE's
+  belowground economy that does convert.) `CASSIA_Calibration/` was checked
+  for a more direct source - it has ecosystem-level N stocks/flows (kg N/ha)
+  but no organ- or mycorrhiza-specific tissue N concentration data, so it
+  doesn't supersede the Högberg 2021 value.
+
+**Still open**: `nitrogen_balance`/$B_N(t)$ accumulate as an absolute
+nitrogen mass (kg N - credited/debited via real uptake/cost fluxes), while
+`theta_N_*`/`kappa` are tissue *concentrations* (mg N/g dry mass). Comparing
+the two directly, as `nitrogen_storage()` does, isn't dimensionally
+consistent - it reads as "if it works" because the default `nitrogen_balance`
+happens to land in a similar numeric range to the Korhonen-table thresholds,
+not because the units actually match. A real fix means normalizing the
+balance by some biomass before comparing (deciding what that biomass should
+be is itself a design question) - explicitly left alone this session, by
+request, since it changes *how* the mechanism works, not just its reference
+values. This is squarely `orchimic/TASKS.md` task #5's scope
+("sort out the N limitation in terms of the parameters... with a diagram").
 
 ### The floor on $f_N$ is not cosmetic either
 
@@ -224,9 +268,17 @@ Results actually obtained this session:
   mycorrhiza growth (vs. 423/1096 before the carbon-balance fix, when growth
   was all-or-nothing on the raw daily flux), 0 negative days, final standing
   mycorrhiza 0.72 kg/tree.
-- `nitrogen_change = TRUE`: `n_M_pot` ramps 0 $\to$ 1 over the first ~310
+- `nitrogen_change = TRUE`, $\kappa_{\text{myco}} = 3.0$ (before the
+  Högberg-2021 update below): `n_M_pot` ramps 0 $\to$ 1 over the first ~310
   days then mostly saturates; 612/1096 days genuinely below full capacity; 0
   negative days.
+- Same run, $\kappa_{\text{myco}} = 42.5$ (current): `n_M_pot` never reaches
+  full capacity at all over the 3-year run (max 0.070, mean 0.046) -
+  mycorrhiza stays persistently nitrogen-limited given this site's
+  `AvailableN`/uptake magnitudes, total mycorrhiza growth 2.35 kg (vs. 5.63 kg
+  with the old 3.0 placeholder). Still 0 negative days,
+  no NaNs - the higher, better-sourced threshold changes the *degree* of
+  limitation, not the mechanism's correctness.
 - Soil-N-starvation stress test (`weather$AvailableN` forced to
   $10^{-8}$/$10^{-6}$): `n_M_pot` collapses to and stays near 0 for the whole
   run; growth stays tiny but non-negative throughout; no NaNs.
@@ -257,10 +309,18 @@ Results actually obtained this session:
 
 ## Open items
 
-- $\lambda_{\text{myco}}$, $\kappa_{\text{myco}}$, $\theta_{N,\text{myco}}$
-  are all placeholders (Meyer 2010's ERM figure for the first; no literature
-  source at all for the latter two) - none of this is calibrated against real
-  data yet, same caveat as everything else new in `orchimic/TASKS.md`.
+- $\lambda_{\text{myco}}$ (Meyer 2010's ERM figure) and
+  $\kappa_{\text{myco}} = \theta_{N,\text{myco}}$ (Högberg et al. 2021's
+  structural N:C, via Plant-FATE - also used for mycorrhiza litter-N,
+  `actual_growth.cpp`, since the two were unified) now both have real
+  literature backing, though $\kappa_{\text{myco}}$'s is an imperfect
+  conceptual match (structural tissue composition standing in for a reserve
+  threshold - see Section 3). None of this is calibrated against real data
+  yet, same caveat as everything else new in `orchimic/TASKS.md`.
+- The deeper `nitrogen_balance`-vs-`theta_N_*` units mismatch (Section 3) is
+  real and affects every organ, not just mycorrhiza - deliberately left
+  unfixed this session (values only, not the comparison mechanism itself).
+  `orchimic/TASKS.md` task #5.
 - Per-biomass uptake *kinetics* are deliberately left equal between roots and
   mycorrhiza (unchanged) - Plant-FATE's own design notes
   (`notes_root_no_belowground_economy.md`) make the same choice deliberately
