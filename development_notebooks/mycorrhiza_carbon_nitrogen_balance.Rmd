@@ -102,29 +102,58 @@ so the floor is applied to the **balance**, not to growth itself: a negative
 $A(t)$ just draws the standing reserve down, never produces negative growth
 on its own.
 
-Growth draws down only a fraction of the balance per day, gated by mycorrhiza's
-own nitrogen capacity $f_N(t)$ (Section 3):
+Growth draws down only a fraction of the balance per day, capped by a
+**potential growth ceiling** and gated by mycorrhiza's own nitrogen capacity
+$f_N(t)$ (Section 3):
 
 $$
 r = \frac{1}{365.25 \cdot \lambda_{\text{myco}}}
-\qquad\qquad
-G(t) = B_C(t) \cdot r \cdot f_N(t)
+\qquad
+P(t) = G_R(t) \text{ (root's own potential growth, `growth.cpp`)}
+\qquad
+S(t) = B_C(t) \cdot r
+$$
+$$
+G(t) = \min\bigl(P(t),\ S(t)\bigr) \cdot f_N(t)
 \qquad\qquad
 B_C(t) \leftarrow B_C(t) - G(t)
 $$
 
-$r$ (`myco_daily_release_rate`) reuses $\lambda_{\text{myco}}$ from Section 1
-as a growth-rate ceiling, not just a death rate - mirroring how
-`root_lifetime` already plays a dual role for roots (`growth.cpp`:
-$G_R = L_{R0}/\lambda_{\text{root}}$). **This is not cosmetic - it
-fixes a real bug.** Without an independent rate ceiling, $G(t) = B_C(t) \cdot
-f_N(t)$ directly, and whenever nitrogen isn't limiting ($f_N = 1$, the default
-`nitrogen_change = FALSE` configuration) that collapses to $G(t) = B_C(t)$,
-emptying the entire balance *every single day* - defeating the point of it
-being a persisting state at all. With the rate ceiling, only
-$r \approx 1/50 \approx 2\%$ of the balance converts per day even at full
-capacity, giving the reserve a residence time matching its own turnover
-timescale.
+This is the same two-stage potential-then-actual pattern every other organ in
+CASSIA already uses (`growth.cpp` sets a potential; `actual_growth.cpp` caps
+it) - mycorrhiza had dropped it entirely in an earlier version of this
+session's work, which caused a real, confirmed bug (below). $r$
+(`myco_daily_release_rate`) reuses $\lambda_{\text{myco}}$ from Section 1 as
+one growth-rate ceiling, not just a death rate - mirroring how `root_lifetime`
+already plays a dual role for roots (`growth.cpp`: $G_R = L_{R0}/
+\lambda_{\text{root}}$). Without an independent rate ceiling on the carbon
+side, $G(t)$ would collapse to $B_C(t) \cdot f_N(t)$ directly, and whenever
+nitrogen isn't limiting ($f_N = 1$, the default `nitrogen_change = FALSE`
+configuration) that would empty the *entire* balance every single day -
+defeating the point of it being a persisting state at all. With the rate
+ceiling, only $r \approx 1/50 \approx 2\%$ of the balance converts per day
+even at full carbon/nitrogen capacity, giving the reserve a residence time
+matching its own turnover timescale.
+
+### The timing ceiling, $P(t)$, is not cosmetic either - it's a real bug fix
+
+$P(t)$ is `growth.cpp`'s `GR` (root's own potential growth - restored as
+`state.ecto = GR`, exactly as it was before this session's redesign, but now
+playing a *ceiling* role rather than being copied outright as the realized
+growth amount). $G_R$ is zero outside root's own growing-season window
+(`state.fR`, day 149-319) - so $P(t)$ carries correct seasonal timing *for
+free*, the same way `root_lifetime` carrying a dual growth-rate/turnover-rate
+role did in Section 1.
+
+Without $P(t)$ (the state right after this session's first carbon-balance
+implementation, before this ceiling was added back): $G(t) = S(t) \cdot
+f_N(t)$ only - a release rate with no seasonal gate at all. Confirmed on a
+real Hyde run: **212 of 271 Dec/Jan/Feb days had nonzero mycorrhiza growth**
+(vs. **0 of 271 for root growth**, which already had `state.fR`'s gate) -
+carbon credited to the balance over summer just kept trickling out as
+"growth" all through winter, since nothing stopped it. With $P(t)$ restored:
+**0 of 271** winter days have nonzero mycorrhiza growth, matching roots
+exactly - confirmed on the same run.
 
 ---
 
@@ -316,26 +345,32 @@ sum(out$Turnover$mycorrhiza_growth < 0)
 Results actually obtained this session (roughly chronological, across three
 iterations of this mechanism):
 
-- Default config (`nitrogen_change = FALSE`): 913/1096 days nonzero
-  mycorrhiza growth (vs. 423/1096 before the carbon-balance fix, when growth
-  was all-or-nothing on the raw daily flux), 0 negative days, final standing
-  mycorrhiza 0.72 kg/tree. Unaffected by anything below - `nitrogen_change`
-  is off, so none of this mechanism runs.
+- Default config (`nitrogen_change = FALSE`), **after the potential-growth
+  timing ceiling (below)**: 467/1096 days nonzero mycorrhiza growth, all of
+  them within the growing season (0/1096 in Dec/Jan/Feb - was 212/271 before
+  this ceiling existed), 0 negative days, final standing mycorrhiza 0.10
+  kg/tree. Numbers differ from earlier in this session (913/1096 days, 0.72
+  kg/tree final) purely because growth is now seasonally gated - see "The
+  timing ceiling" under Section 2 and bug #7 below.
 - `nitrogen_change = TRUE`, pre-units-fix (comparing the raw balance against
   a concentration directly): `n_M_pot` ramped 0 $\to$ 1 over the first ~310
   days then mostly saturated regardless of which `theta_N_myco` value was
   used (3.0 or 42.5 mg N/g) - the comparison basis itself, not the threshold
   value, drove this shape.
-- **Current (units fixed, `theta_N_*` in kg N/kg C, capacity check comparing
-  kg N against kg N)**: `nitrogen_capacity_roots`/`_needles` stay at exactly
-  1.0 for the entire 3-year run; `n_M_pot` averages 0.999 (only dips near day
-  1-2, before its own account has accumulated anything). `nitrogen_change =
-  TRUE` now gives *identical* totals to `FALSE` on this run - the default
-  `nitrogen_balance` (25) is generous relative to real per-day N costs once
-  both sides are genuinely kg N. 0 negative growth days, no NaNs, no Infs.
+- **Units fixed** (`theta_N_*` in kg N/kg C, capacity check comparing kg N
+  against kg N): `nitrogen_capacity_roots`/`_needles` stay at exactly 1.0 for
+  the entire 3-year run; `n_M_pot` is 0 on day 1 only (no demand yet - growth
+  hasn't started, so `nitrogen_storage()`'s own "nothing demanded, not
+  limited" guard returns 1 trivially), then 1.0 for effectively the entire
+  rest of the run - not because N is abundant relative to demand once demand
+  exists, but because `mycorrhiza_nitrogen_balance` has already grown to
+  1.3-1.5 kg N by the time real growth starts (day ~150+), vastly exceeding
+  `theta_N_myco` (0.085) regardless. `nitrogen_change = TRUE` gives
+  *identical* totals to `FALSE` on this run either way. 0 negative growth
+  days, no NaNs, no Infs.
 - Soil-N-starvation stress test (`weather$AvailableN` forced to $10^{-8}$):
   `n_M_pot` correctly collapses (mean 0.167, mostly 0) and mycorrhiza growth
-  drops from 5.63 to 0.0006 kg - confirms the mechanism genuinely responds to
+  drops from 1.78 to 0.0006 kg - confirms the mechanism genuinely responds to
   real scarcity; `nitrogen_capacity_roots` still stays at 1.0 even here,
   since the tree's shared `nitrogen_balance` starts at 25 regardless of
   `AvailableN` and a 3-year window isn't enough to drain it via real
@@ -373,6 +408,27 @@ iterations of this mechanism):
    `output_functions.cpp` but was never actually populated
    (`double_to_vector.cpp`) - an unrelated pre-existing gap found while trying
    to verify step 3 behaviorally, fixed in passing.
+7. **The carbon-balance release had no seasonal timing at all** - confirmed
+   212/271 Dec/Jan/Feb days had nonzero mycorrhiza growth on a real Hyde run
+   (vs. 0/271 for roots). Fixed by restoring `growth.cpp`'s
+   `state.ecto = GR` (removed earlier this session, then reinstated) as a
+   *potential-growth ceiling* rather than the realized amount - the same
+   two-stage potential/actual pattern every other organ already uses, giving
+   mycorrhiza's growth the correct seasonal gate for free via root's own
+   `state.fR`. Confirmed fixed: 0/271 winter days nonzero after the fix,
+   matching roots exactly (Section 2, "The timing ceiling").
+8. Separately confirmed (not a bug in this mechanism, but a real,
+   quantitatively-measured finding): `mycorrhiza_nitrogen_balance` grows
+   roughly **8.8x faster than it's spent** on a real Hyde run (4.23 kg N
+   credited vs. 0.48 kg N debited) - traced to `ectomycorrhizal_uptake`
+   running every day regardless of sugar payment, while
+   `ectomycorrhizal_transfer` is gated by that same payment
+   (`transfer_fraction = 0` on days with none) - so on days the tree isn't
+   investing, the fungus still captures N and transfers nothing, keeping
+   100% of it. This is `orchimic/TASKS.md` task #1's territory (the
+   pre-existing uptake/transfer mechanism, not task #7's growth/turnover
+   redesign) - flagged there, not fixed here. Directly explains why
+   `n_M_pot` is pinned near 1.0 almost the entire run (see Section 4).
 
 ---
 
@@ -412,7 +468,7 @@ soil N, mirroring the N-gradient figure's aim rather than its exact axes
 `manuscript/nitrogen_uptake/nitrogen_uptake.Rmd` - so this is a diagnostic of
 the mechanism's shape, not a claim of matching Plant-FATE's specific numbers).
 
-```{r belowground-timeseries, fig.height=10}
+```{r belowground-timeseries, fig.height=10, echo=FALSE}
 library(CASSIA)
 library(ggplot2)
 library(patchwork)
@@ -466,7 +522,7 @@ biomass themselves are not yet calibrated against real biomass (per
 item). This panel is a diagnostic flagging *where* to calibrate next, not a
 validation claim.
 
-```{r n-gradient-sweep, fig.height=4}
+```{r n-gradient-sweep, fig.height=4, echo=FALSE}
 availableN_grid <- 10^seq(-4, 0, length.out = 15)
 
 sweep_one <- function(aN) {
@@ -514,9 +570,10 @@ driver (different uptake formulations, different units - see
   tissue composition standing in for a reserve threshold - see Section 3).
   None of this is calibrated against real data yet, same caveat as
   everything else new in `orchimic/TASKS.md`. Section 5's own figure gives
-  this a concrete number: CASSIA's ECM:fine-root biomass ratio ranges 0.03-0.71
-  over the 2015-2017 run, well under Wallander et al. (2001)'s observed 1-2 -
-  a real, quantified calibration gap, not just a qualitative caveat.
+  this a concrete number: CASSIA's ECM:fine-root biomass ratio ranges
+  0.01-0.71 over the 2015-2017 run, well under Wallander et al. (2001)'s
+  observed 1-2 - a real, quantified calibration gap, not just a qualitative
+  caveat.
 - **`nitrogen_balance`'s default value (25) is now a real, separate
   calibration question**, not masked by a units bug anymore - with it,
   `nitrogen_change = TRUE` has no effect at all on roots/needles/etc. over a

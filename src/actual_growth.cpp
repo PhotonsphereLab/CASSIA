@@ -18,6 +18,16 @@ void actual_growth(int day,
   // data-raw/building_data.R for sourcing) rather than hardcoded here.
   double needle_litter_N_retrans = 0.0, root_litter_N_retrans = 0.0, myco_litter_N_retrans = 0.0;
 
+  // day is 0-indexed here (day==0 is Jan 1); day_of_year is converted to
+  // the 1-indexed convention (1-366) the R-side fit used - shared by
+  // root_turnover's own fixed-window spread, leaf_mass_correction's
+  // needle litter, cone_turnover's cone litter, and (2026-12-03) the
+  // Mycorrhiza section's own growth-release window below - none of which
+  // depend on either of the others being on. Moved to the top of the
+  // function so the Mycorrhiza section (which runs before the
+  // root/mycorrhiza turnover section below) can use it too.
+  double day_of_year = static_cast<double>(day) + 1.0;
+
   // CASSIA has no standalone branch biomass pool yet (see fAPAR_and_LAI.cpp's
   // form-factor-only branch split) - mass and N populated with 0 so the
   // Turnover data frame already has a slot for both once a pool exists.
@@ -77,39 +87,46 @@ void actual_growth(int day,
   /*
    * Mycorrhiza
    *
-   * Previously a bit-for-bit copy of roots' growth (growth.cpp set
-   * state.ecto = GR, the same value as state.roots) gated by the same
-   * generic sugar-availability ratio and nitrogen-capacity threshold
-   * used for roots. Mycorrhiza now has its own standing carbon account
-   * (tree_state.mycorrhiza_carbon_balance, function_structures.h) rather
-   * than growing from a raw daily flux or a copy of root growth: credited
-   * by myco_allocation_today (sugar_model.cpp's myco_allocation, an
-   * explicit argument since it's an absolute realized carbon amount, not
-   * a 0-1 ratio like the storage struct's other per-organ fields), gated
-   * by its own nitrogen capacity (nitrogen_capacity.ecto, driven by its
-   * own standing nitrogen account, tree_state.mycorrhiza_nitrogen_balance
-   * - see sugar_model.cpp), then debited by whatever of the balance is
-   * actually converted to growth. Flooring the balance at 0 before
-   * computing growth (rather than flooring the growth itself) means a
-   * single day's negative myco_allocation_today (PF, the photosynthesis
-   * flux it is derived from, is not always non-negative) just draws the
-   * standing balance down instead of ever producing negative growth, and
-   * whatever nitrogen limitation leaves unconverted stays banked for
-   * later days rather than being lost. growth.cpp no longer sets
-   * state.ecto at all.
+   * Same two-stage pattern every other organ already uses: growth.cpp
+   * sets a potential (tree_state.ecto, copied from root's own GR - not
+   * because realized growth should match root's amount, but because GR
+   * already carries root's seasonal timing, state.fR, zero outside day
+   * 149-319); this section then caps the realized amount by what's
+   * actually available, same as storage/nitrogen capacity already does
+   * for every other organ above.
    *
-   * Growth draws down only a 1/mycorrhiza_turnover_years (in days)
-   * fraction of the standing balance per day, not the whole thing - a
-   * genuine carbon-availability ceiling independent of nitrogen, the
-   * same role root.lifetime plays for roots' own growth-rate formula
-   * (growth.cpp's GR). Without this, nothing would stop every day's
-   * entire balance converting to growth whenever nitrogen isn't limiting
-   * (nitrogen_capacity.ecto = 1), leaving the balance unable to ever
-   * actually persist as a reserve.
+   * What mycorrhiza caps its potential by is different from the other
+   * organs, though: its own standing carbon account
+   * (tree_state.mycorrhiza_carbon_balance, function_structures.h),
+   * credited by myco_allocation_today (sugar_model.cpp's myco_allocation,
+   * an explicit argument since it's an absolute realized carbon amount,
+   * not a 0-1 ratio like the storage struct's other per-organ fields) and
+   * released at a genuine carbon-availability rate
+   * (1/mycorrhiza_turnover_years in days - the same role root.lifetime
+   * plays for roots' own growth-rate formula) rather than all at once.
+   * Flooring the balance at 0 before computing growth (rather than
+   * flooring the growth itself) means a single day's negative
+   * myco_allocation_today (PF, the photosynthesis flux it is derived
+   * from, is not always non-negative) just draws the standing balance
+   * down instead of ever producing negative growth.
+   *
+   * Without the potential-growth ceiling (2026-12-03, real bug fix): the
+   * balance-driven release had no seasonal gate at all - confirmed on a
+   * real Hyde run, 212 of 271 Dec/Jan/Feb days had nonzero mycorrhiza
+   * growth (vs. 0 of 271 for roots), since carbon credited in summer just
+   * kept trickling out as "growth" all through winter. Crediting
+   * (myco_allocation_today into the balance) still happens unconditionally
+   * year-round - only the realized-growth step is capped by the ceiling.
+   *
+   * Nitrogen capacity (nitrogen_capacity.ecto, driven by its own standing
+   * account, tree_state.mycorrhiza_nitrogen_balance - see sugar_model.cpp)
+   * applies on top, same as every other organ.
    */
+  double myco_potential = tree_state.ecto;
   double myco_daily_release_rate = 1.0 / (parameters.mycorrhiza_turnover_years * 365.25);
   tree_state.mycorrhiza_carbon_balance = std::max(0.0, tree_state.mycorrhiza_carbon_balance + myco_allocation_today);
-  tree_state.ecto = tree_state.mycorrhiza_carbon_balance * myco_daily_release_rate * nitrogen_capacity.ecto;
+  double myco_supply = tree_state.mycorrhiza_carbon_balance * myco_daily_release_rate;
+  tree_state.ecto = std::min(myco_potential, myco_supply) * nitrogen_capacity.ecto;
   tree_state.mycorrhiza_carbon_balance -= tree_state.ecto;
 
   // Debit mycorrhiza's own nitrogen account for today's growth (credited
@@ -149,13 +166,6 @@ void actual_growth(int day,
 
   // Culmulative
   all_out.culm_growth.height[days_gone + day]   = all_out.culm_growth.height[index_ref] + tree_state.height;
-
-  // day is 0-indexed here (day==0 is Jan 1); day_of_year is converted to
-  // the 1-indexed convention (1-366) the R-side fit used - shared by
-  // root_turnover's own fixed-window spread immediately below,
-  // leaf_mass_correction's needle litter, and cone_turnover's cone litter
-  // further down, none of which depend on either of the others being on.
-  double day_of_year = static_cast<double>(day) + 1.0;
 
   // Root/mycorrhiza turnover (litter): per-day rate is a flat
   // (1/root_lifetime)/183 fraction of the standing root pool within a

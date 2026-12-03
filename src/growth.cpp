@@ -615,13 +615,20 @@ void growth(int day,
   }
   if (GR > 0) {
     state.roots = GR;
+    state.ecto = GR;
   } else {
     state.roots = 0;
+    state.ecto = 0;
   }
-  // state.ecto (mycorrhiza's potential growth) is no longer set here -
-  // it used to copy root growth outright, but mycorrhiza now grows from
-  // the sugar actually invested in it (sugar_model.cpp's myco_allocation,
-  // applied in actual_growth.cpp), not from a copy of root growth.
+  // state.ecto (mycorrhiza's potential growth) copies root's potential
+  // growth again (2026-12-03) - not because mycorrhiza's realized growth
+  // should match root's amount (it doesn't - actual_growth.cpp caps it by
+  // the carbon/nitrogen balance instead, see its Mycorrhiza section), but
+  // because GR already carries root's own seasonal timing (state.fR, zero
+  // outside day 149-319). Without this ceiling, mycorrhiza's
+  // balance-driven release had no seasonal gate at all - confirmed on a
+  // real Hyde run, 212/271 Dec/Jan/Feb days had nonzero mycorrhiza growth
+  // vs. 0/271 for roots.
 
   /*
    * Save vector output

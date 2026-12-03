@@ -69,6 +69,10 @@ Rcpp::DataFrame createSugarDataFrame(const output_vector& out) {
   lst.push_back(out.nitrogen_capacity_vector.roots, "nitrogen_capacity_roots");
   lst.push_back(out.mycorrhiza_carbon_balance, "mycorrhiza_carbon_balance");
   lst.push_back(out.mycorrhiza_nitrogen_balance, "mycorrhiza_nitrogen_balance");
+  lst.push_back(out.uptake_vector.ectomycorrhizal_uptake, "ectomycorrhizal_uptake");
+  lst.push_back(out.uptake_vector.ectomycorrhizal_transfer, "ectomycorrhizal_transfer");
+  lst.push_back(out.uptake_vector.root_uptake, "root_uptake");
+  lst.push_back(out.uptake_vector.total_uptake, "total_uptake");
   return Rcpp::DataFrame(lst);
 }
 
@@ -115,6 +119,10 @@ Rcpp::DataFrame createCulmGrowthDataFrame(const output_vector& out) {
   lst.push_back(out.nitrogen_capacity_vector.roots, "nitrogen_capacity_roots");
   lst.push_back(out.mycorrhiza_carbon_balance, "mycorrhiza_carbon_balance");
   lst.push_back(out.mycorrhiza_nitrogen_balance, "mycorrhiza_nitrogen_balance");
+  lst.push_back(out.uptake_vector.ectomycorrhizal_uptake, "ectomycorrhizal_uptake");
+  lst.push_back(out.uptake_vector.ectomycorrhizal_transfer, "ectomycorrhizal_transfer");
+  lst.push_back(out.uptake_vector.root_uptake, "root_uptake");
+  lst.push_back(out.uptake_vector.total_uptake, "total_uptake");
   return Rcpp::DataFrame(lst);
 }
 
