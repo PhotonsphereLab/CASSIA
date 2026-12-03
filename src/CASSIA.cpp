@@ -641,7 +641,7 @@ static void cassia_step(CassiaRun& run) {
       // only on the true first day of the whole run (year==start_year),
       // letting it carry over continuously across years instead - needed
       // for ORCHIMIC's continuous multi-year runs
-      // (manscript_orchemic/PROJECT_INSTRUCTIONS.md). 20.0 baseline
+      // (orchimic/PROJECT_INSTRUCTIONS.md). 20.0 baseline
       // matches PRELES's own Initials_snow.S (preles_test.cpp).
       bool preles_reset_state = (day == 0) && (boolsettings.soil_water_reset || year == start_year);
       if (preles_reset_state) {

@@ -592,7 +592,7 @@ struct Settings {
   // default (TRUE), matching storage_reset's own annual-reset semantics.
   // FALSE carries that state over continuously across years instead -
   // needed for ORCHIMIC's continuous multi-year runs (see
-  // manscript_orchemic/PROJECT_INSTRUCTIONS.md). Added 2026-11-09.
+  // orchimic/PROJECT_INSTRUCTIONS.md). Added 2026-11-09.
   bool soil_water_reset = true;
   bool storage_grows = false;
 
