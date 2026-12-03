@@ -253,19 +253,24 @@
 #'   biomass (\code{culm_growth_roots}/\code{culm_growth_mycorrhiza}) lose
 #'   a daily fraction to litter, logged separately in
 #'   \code{culm_growth_root_litter}/\code{culm_growth_mycorrhiza_litter}.
-#'   Uses the same senescence signal as leaf area's own cohort turnover
-#'   (\code{photosynthesis$fS}, sticky once it first reaches 1 after day
-#'   50 of the year, same as \code{fAPAR_and_LAI.cpp}), but is not a
-#'   literal copy of that formula - see \code{actual_growth.cpp} for why.
-#'   When \code{root_leaf_correction} is also \code{TRUE}, root litter (not
-#'   mycorrhiza litter - no pipe-model analogue exists for mycorrhiza) gets
-#'   an additional symmetric, uncapped boost/damping toward the same
-#'   Eq. 4.13 target, mirroring \code{leaf_mass_correction}'s own needle
-#'   litter boost - sheds faster once roots have overgrown the target,
-#'   slower while undergrown. A first-pass mechanism: the turnover-time
-#'   constant is an uncalibrated placeholder (3 years, matching needle
-#'   longevity's default), not yet \code{parameters$root_lifetime}
-#'   (unpopulated for this site). Default \code{FALSE}.
+#'   Litter is spread evenly over a fixed day 121-303 (1 May-30 Oct) window
+#'   (Ding et al. 2020's Scots pine root-elongation window; no empirical
+#'   root-litter *timing* signal exists, see \code{actual_growth.cpp}), zero
+#'   outside it. The annual total is \code{1/parameters$root_lifetime} of
+#'   the standing root pool and, separately,
+#'   \code{1/parameters$mycorrhiza_turnover_years} of the standing
+#'   mycorrhiza pool - two independent rates, not one shared rate, since the
+#'   fungal partner's own tissue turns over markedly faster than root tissue
+#'   (Meyer et al. 2010's extraradical-mycelium turnover; see
+#'   \code{data-raw/building_data.R}). \code{root_lifetime} is the same
+#'   parameter \code{root_as_Ding = FALSE}'s growth-rate formula uses, so
+#'   changing it affects both. When \code{root_leaf_correction} is also
+#'   \code{TRUE}, root litter (not mycorrhiza litter - no pipe-model
+#'   analogue exists for mycorrhiza) gets an additional symmetric, uncapped
+#'   boost/damping toward the same Eq. 4.13 target, mirroring
+#'   \code{leaf_mass_correction}'s own needle litter boost - sheds faster
+#'   once roots have overgrown the target, slower while undergrown. Default
+#'   \code{FALSE}.
 #' @param leaf_mass_correction Logical. If \code{TRUE}, needle
 #'   \code{leaf_mass} becomes a genuinely accumulating pool (growth via
 #'   the existing needle phenology signal, loss via a fS^2-based autumn

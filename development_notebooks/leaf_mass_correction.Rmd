@@ -1073,8 +1073,10 @@ Roots are now calibrated too, just not in this notebook - real fine-root
 biomass data, Ding et al. (2021)'s directly-measured turnover rate, and
 a literature-sourced litter-timing window are all in
 `manuscript/root_litter_fitting/root_litter_fitting.Rmd` (kept out of
-this repo: private data). `root_turnover_years` is a real `parameters_p`
-entry now, not the old hardcoded placeholder this section used to flag.
+this repo: private data). The litter-turnover rate is a real
+`parameters_p` entry now (`root.lifetime`, merged 2026-12-03 with the
+short-lived separate `root_turnover_years` placeholder), not the old
+hardcoded value this section used to flag.
 
 **Branches** are what's left. CASSIA has no branch litter mechanism at
 all right now (`output_functions.cpp`: hardcoded to `0`, "no branch

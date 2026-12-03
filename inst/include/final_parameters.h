@@ -15,7 +15,20 @@ struct CASSIA_parameters {
   double sR0;
   double sRc;
   double growth_myco;
+
+  // Root lifetime (years, Leppälammi-Kujansuu et al. 2014). Two roles:
+  // growth.cpp's root_as_Ding = FALSE branch uses it as a growth-rate
+  // denominator (LR = LR0/root_lifetime); actual_growth.cpp's
+  // root_turnover litter calc uses it as the standing-pool turnover time
+  // (1/root_lifetime spread over the May-Oct window). These were two
+  // separate parameters (root_lifetime here, root_turnover_years =
+  // 3 years for Hyde) until merged 2026-12-03 - same underlying
+  // biological quantity (fine-root lifespan), no reason for the growth
+  // equation and the litter equation to each fit their own number. Also
+  // fills in real Lettosuo/Väriö values (2.01/2) where root_turnover_years
+  // had none.
   double root_lifetime;
+
   double HH0;
   double sH0;
   double LH;
@@ -173,11 +186,14 @@ struct CASSIA_parameters {
   double alpha_litter;
   double xi_offset_litter;
 
-  // Root turnover time (years), actual_growth.cpp's root_turnover daily
-  // litter fraction - moved out of that file's hardcoded placeholder
-  // (2026-11-16) so it can be fit against real fine-root biomass data
-  // without recompiling; see manuscript/root_litter_fitting.
-  double root_turnover_years;
+  // Mycorrhizal turnover time (years), actual_growth.cpp's root_turnover
+  // daily litter fraction. Previously mycorrhiza_litter reused
+  // root_lifetime (then still named root_turnover_years) outright (same
+  // rate as fine roots); this is now a separate, genuinely faster rate -
+  // Meyer et al. (2010)'s extraradical mycelium (ERM) turnover of 10-100
+  // days (50-day midpoint used here), not root tissue's own multi-year
+  // turnover. See data-raw/building_data.R for the full citation/caveats.
+  double mycorrhiza_turnover_years;
 };
 
 struct CASSIA_common {

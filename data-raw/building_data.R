@@ -242,12 +242,20 @@ parameters_p[86,] <- c(83.3, NA, NA) # omega_litter - skew-normal scale (days)
 parameters_p[87,] <- c(-25.22, NA, NA) # alpha_litter - skew-normal shape (skewness)
 parameters_p[88,] <- c(4.8, NA, NA) # xi_offset_litter - added to the prior year's fS<0.5 crossing day to get this year's skew-normal location (days)
 
-# Row 89 (2026-11-16): root_turnover_years, moved out of actual_growth.cpp's
-# hardcoded root_turnover placeholder so it's fittable without recompiling -
-# see manuscript/root_litter_fitting (private fine-root biomass data, not
-# shareable, so the fitting notebook lives outside data-raw/). Default of 3
-# unchanged from the old hardcoded value pending that fit.
-parameters_p[89,] <- c(3, NA, NA) # root_turnover_years
+# Row 89 (2026-11-16, REMOVED 2026-12-03): root_turnover_years used to live
+# here - introduced as a separate, fittable parameter for
+# actual_growth.cpp's root_turnover litter calc, default 3 (Hyde), NA
+# elsewhere, because root.lifetime (row 10 above) was at the time only
+# read by growth.cpp's dead root_as_Ding = FALSE branch and reusing it
+# directly risked an unvalidated value silently changing live output.
+# Both parameters represent the same biological quantity (fine-root
+# lifespan); root_turnover_years was always a placeholder pending the real
+# fit root.lifetime already had (Leppälammi-Kujansuu et al. 2014:
+# 1.7/2.01/2 years for Hyde/Lettosuo/Väriö). Merged into root.lifetime
+# alone - actual_growth.cpp now reads parameters.root_lifetime for both
+# the growth-rate and the litter-turnover role, which also fills in the
+# previously-NA Lettosuo/Väriö litter-turnover rates. This row is
+# deliberately left vacant rather than renumbering every row below it.
 
 # Row 90 (2026-11-20): d_increment, the ring-width equivalent of
 # h_increment (row 51), for growth_proxy_height = FALSE
@@ -261,6 +269,24 @@ parameters_p[89,] <- c(3, NA, NA) # root_turnover_years
 # reusing the Hyde value pending a real Väriö-specific fit.
 parameters_p[90,] <- c(1.1901, 1.1901, 1.1901) # d_increment, mean ring-width increment (Hyde 2010-2015; Väriö placeholder)
 
+# Row 91 (2026-12-03): mycorrhiza_turnover_years - previously mycorrhiza
+# litter reused root.lifetime outright (actual_growth.cpp), i.e. the
+# fungal partner was assumed to turn over at exactly the same rate as fine
+# roots. Real turnover of the fungal structures themselves is much faster
+# than root tissue: Meyer et al. (2010), already cited for this in the
+# disconnected Mycofon parameter set (data-raw/Mycorrhizal_Model_Parameters.R),
+# give extraradical mycelium (ERM, the hyphal network - the structure
+# CASSIA's lumped "mycorrhiza" pool most plausibly represents, since it's
+# grown via a direct sugar allocation (growth.myco) rather than tracked as
+# colonized root tissue) a turnover of 10-100 days; their own code uses the
+# midpoint, 50 days = 50/365.25 years. The same source's fungal MANTLE
+# turnover (625 days, same magnitude as root turnover itself) would be the
+# alternative reading if this pool is meant to represent root-associated
+# fungal sheath rather than free hyphae - not used here, flagging in case
+# that's reconsidered. Applied uniformly across sites (no site-specific
+# data, same convention as theta_N_myco/retrans_myco above).
+parameters_p[91,] <- c(50/365.25, 50/365.25, 50/365.25) # mycorrhiza_turnover_years
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -273,7 +299,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "GPP_mean", "GPP_initial",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
-"omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment")
+"omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

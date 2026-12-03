@@ -123,7 +123,7 @@ void actual_growth(int day,
   double day_of_year = static_cast<double>(day) + 1.0;
 
   // Root/mycorrhiza turnover (litter): per-day rate is a flat
-  // (1/root_turnover_years)/183 fraction of the standing pool within a
+  // (1/root_lifetime)/183 fraction of the standing root pool within a
   // fixed day 121-303 (1 May - 30 Oct) window, zero outside - mirrors
   // cone_turnover's own fixed-window spread below. Previously scaled by
   // a senescence DEGREE derived from photosynthesis.fS (leaf area's own
@@ -141,24 +141,38 @@ void actual_growth(int day,
   // paper measured that directly), so this is still a simplification,
   // not a validated shape; see manuscript/root_litter_fitting/
   // root_litter_fitting.Rmd for the full literature write-up and
-  // caveats. Spreading the annual total (1/root_turnover_years) evenly
-  // over the window also matches how the source literature itself
-  // defines fine-root litter production (FRB / longevity-in-years), see
-  // that notebook's Sect. 3.1.
+  // caveats. Spreading the annual total (1/root_lifetime) evenly over
+  // the window also matches how the source literature itself defines
+  // fine-root litter production (FRB / longevity-in-years), see that
+  // notebook's Sect. 3.1.
   //
-  // NOTE: parameters.root_lifetime looks like the natural rate to reuse
-  // here (same role as n_age plays for needles) but is NA for this site's
-  // parameter table - it is currently only read by growth.cpp's
-  // root_as_Ding == FALSE branch, which nothing in this session's runs
-  // exercises (root_as_Ding defaults TRUE). Using it as-is would silently
-  // NaN the whole run the moment root_turnover is enabled, so a separate,
-  // real parameter (root_turnover_years, moved out of this file 2026-11-16
-  // so it's fittable without recompiling - see manuscript/root_litter_fitting)
-  // is used instead until root_lifetime itself is actually populated/validated.
+  // root_lifetime (2026-12-03): this rate used to be a separate parameter,
+  // root_turnover_years (3 years for Hyde, NA for Lettosuo/Väriö),
+  // introduced 2026-11-16 specifically because root_lifetime - despite
+  // being the natural rate to reuse here, same role n_age plays for
+  // needles - was only ever read by growth.cpp's root_as_Ding == FALSE
+  // branch (dead by default; root_as_Ding defaults TRUE) and using it
+  // directly would have risked an unvalidated value silently changing
+  // live output. That constraint no longer applies - root_turnover_years
+  // was a placeholder (3) pending exactly the real fit root_lifetime
+  // already had (Leppälammi-Kujansuu et al. 2014: 1.7/2.01/2 years for
+  // Hyde/Lettosuo/Väriö) - so the two were merged into root_lifetime
+  // alone, which also fills in the previously-NA Lettosuo/Väriö rates.
+  //
+  // Mycorrhiza has its own, genuinely faster rate
+  // (mycorrhiza_turnover_years, final_parameters.h) rather than sharing
+  // root_lifetime - Meyer et al. (2010)'s extraradical mycelium (ERM)
+  // turnover of 10-100 days, not root tissue's own multi-year turnover;
+  // see data-raw/building_data.R for the citation. Same day-window
+  // applied to both pools - no independent timing evidence for the
+  // fungal partner either, so this stays a shared simplification even
+  // though the RATE no longer is.
   if (boolsettings.root_turnover) {
     double daily_turnover_fraction = 0.0;
+    double myco_daily_turnover_fraction = 0.0;
     if (day_of_year >= 121.0 && day_of_year <= 303.0) {
-      daily_turnover_fraction = (1.0 / parameters.root_turnover_years) / 183.0;
+      daily_turnover_fraction = (1.0 / parameters.root_lifetime) / 183.0;
+      myco_daily_turnover_fraction = (1.0 / parameters.mycorrhiza_turnover_years) / 183.0;
     }
 
     // Pipe-model litter boost (mirrors needle litter's litter_boost_today,
@@ -179,7 +193,7 @@ void actual_growth(int day,
       tree_state.R_bal_current, tree_state.max_roots_running, parameters.tau_R);
 
     double root_litter_today = all_out.culm_growth.roots[index_ref] * daily_turnover_fraction * root_bal_boost_today;
-    double myco_litter_today = all_out.culm_growth.mycorrhiza[index_ref] * daily_turnover_fraction;
+    double myco_litter_today = all_out.culm_growth.mycorrhiza[index_ref] * myco_daily_turnover_fraction;
 
     all_out.culm_growth.roots[days_gone+day]      = std::max(0.0, all_out.culm_growth.roots[index_ref]      - root_litter_today + tree_state.roots);
     all_out.culm_growth.mycorrhiza[days_gone+day] = std::max(0.0, all_out.culm_growth.mycorrhiza[index_ref] - myco_litter_today + tree_state.ecto);
