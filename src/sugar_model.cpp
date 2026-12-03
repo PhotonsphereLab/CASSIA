@@ -1084,6 +1084,8 @@ void sugar_model(int day,
             respiration_growth,
             respiration_maintainence,
             nitrogen_balance,
+            tree_state.mycorrhiza_carbon_balance,
+            tree_state.mycorrhiza_nitrogen_balance,
             uptake,
             tree_alive,
             out);

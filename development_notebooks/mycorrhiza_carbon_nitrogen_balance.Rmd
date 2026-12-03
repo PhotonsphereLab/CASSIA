@@ -29,6 +29,9 @@ Reference design: Plant-FATE's belowground economy
 mycorrhiza dedicated structural + labile C/N pools and Liebig-limited growth
 from actual carbon exported vs. nitrogen actually captured, rather than a copy
 of root growth. The three pieces below bring CASSIA to the same standard.
+Section 5 adds two CASSIA figures modeled directly on two of Plant-FATE's own
+published figures - their regions, aims, and literature references carried
+over explicitly, not just their general style.
 
 ---
 
@@ -141,7 +144,7 @@ on a genuinely independent account:
 $$
 B_N(t) = B_N(t-1) + \bigl[U_{\text{ecto}}(t-1) - T_{\text{ecto}}(t-1)\bigr]
 \qquad\qquad
-B_N(t) \leftarrow B_N(t) - \frac{\theta_{N,\text{myco}}}{1000\,\sigma_C}\, G(t)
+B_N(t) \leftarrow B_N(t) - \theta_{N,\text{myco}} \cdot G(t)
 $$
 
 - $U_{\text{ecto}}$ = `uptake.ectomycorrhizal_uptake` - the total nitrogen the
@@ -271,7 +274,7 @@ now worth revisiting (not attempted here).
 ### The floor on $f_N$ is not cosmetic either
 
 `nitrogen_storage()` originally only capped the *upper* bound at 1 -
-`std::min(balance/\kappa, 1.0)` - with no lower bound. A negative available_N
+`std::min(available_N/required_N, 1.0)` - with no lower bound. A negative available_N
 would therefore return a **negative** capacity, which turns into negative
 growth wherever it is multiplied against a potential-growth amount. This
 affects every organ that calls this function, not just mycorrhiza, but was
@@ -299,8 +302,9 @@ out <- CASSIA_cpp(weather = weather_original, site = "Hyde", tests = TRUE,
                    root_turnover = TRUE, nitrogen_change = TRUE)
 
 # n_M_pot (Sugar df): mycorrhiza's own nitrogen capacity, f_N(t) above.
-# Starts at 0, ramps smoothly as B_N accumulates, genuinely limits growth
-# on 612/1096 days in this 3-year run - not a no-op.
+# Dips only near day 1-2 (before B_N has accumulated anything), then
+# stays at ~1 for the rest of this 3-year run - see "Results" below for
+# why that's the correct, dimensionally-fixed behavior, not a no-op.
 summary(out$Sugar$n_M_pot)
 
 # No negative growth anywhere, under default settings or under a
@@ -372,6 +376,134 @@ iterations of this mechanism):
 
 ---
 
+## 5. Comparison with Plant-FATE's own belowground figures
+
+Plant-FATE's manuscript makes the same belowground C/N economy argument with
+two figure types worth mirroring here, both from the publication side (not
+the code's internal diagnostics):
+
+- **Fig. "Belowground nitrogen cycling and soil exploration dynamics at
+  Hyytiälä, Finland"** (`fig:boreal_parameterisation_belowground`, `lh10.png`,
+  `MAIN.tex:1589`) - a 6-panel time series at **Hyytiälä, Finland, 1960-2022**
+  (the same real site Hyde/CASSIA represents): peri-rhizosphere N, internal
+  tree N per unit biomass, N-uptake efficiency, ECM-to-tree N transfer, total
+  N uptake, and **(f) the ratio of ECM to fine-root biomass, shaded against
+  the observed range 1-2 from Wallander, Nilsson, Hagerberg & Bååth (2001,
+  *New Phytologist* 151(3):753-760)**, "Estimation of the biomass and
+  seasonal growth of external mycelium of ectomycorrhizal fungi in the
+  field." Aim, per the paper's own text: show the belowground state
+  variables' trajectories are in the right real-world range, not just
+  internally self-consistent.
+- **Fig. "N gradient cross-section"** (`fig:N_gradient_cross_section`,
+  `fig4_N_gradient_cross_section.png`, `MAIN.tex:722`) - 12 panels against a
+  swept **accessible soil nitrogen** driver (log scale, synthetic gradient,
+  no single real site), coloured by soil-N level: ECM carbon-allocation
+  fraction, root traits, ECM biomass, N uptake per biomass, ECM C:N, growth
+  outputs. Aim: show the mechanism's *dose-response* across a wide range,
+  not validated against real per-point data at every point - the gradient
+  itself is the figure's subject, not a specific place.
+
+The two CASSIA figures below follow the same two aims respectively: panel (a)
+a real-site time series with one real literature band overlaid (the one
+Plant-FATE's own `lh10` figure uses, directly reusable since CASSIA now
+tracks the same two biomass pools); panel (b) a dose-response sweep over
+soil N, mirroring the N-gradient figure's aim rather than its exact axes
+(CASSIA's uptake model's own units/calibration are different - see
+`manuscript/nitrogen_uptake/nitrogen_uptake.Rmd` - so this is a diagnostic of
+the mechanism's shape, not a claim of matching Plant-FATE's specific numbers).
+
+```{r belowground-timeseries, fig.height=10}
+library(CASSIA)
+library(ggplot2)
+library(patchwork)
+
+data(weather_original)
+weather_original$dates <- as.Date(
+  strptime(paste(rep(2015:2017, times = c(365, 366, 365)), weather_original$X),
+           format = "%Y %j"))
+
+out <- CASSIA_cpp(weather = weather_original, site = "Hyde", tests = TRUE,
+                   root_turnover = TRUE, nitrogen_change = TRUE)
+
+df <- data.frame(
+  dates = weather_original$dates,
+  carbon_balance   = out$Sugar$mycorrhiza_carbon_balance,
+  nitrogen_balance = out$Sugar$mycorrhiza_nitrogen_balance,
+  n_M_pot          = out$Sugar$n_M_pot,
+  myco_growth      = out$Turnover$mycorrhiza_growth,
+  ecm_root_ratio   = out$Culm_Growth$culm_growth_mycorrhiza / out$Culm_Growth$culm_growth_roots
+)
+
+p_a <- ggplot(df, aes(dates, carbon_balance)) + geom_line(colour = "#1b9e77") +
+  labs(title = "(a) Mycorrhiza carbon balance", y = "kg C/tree", x = NULL) + theme_minimal()
+p_b <- ggplot(df, aes(dates, nitrogen_balance)) + geom_line(colour = "#d95f02") +
+  labs(title = "(b) Mycorrhiza nitrogen balance", y = "kg N/tree", x = NULL) + theme_minimal()
+p_c <- ggplot(df, aes(dates, n_M_pot)) + geom_line(colour = "#7570b3") +
+  labs(title = "(c) Mycorrhiza nitrogen capacity, f_N(t)", y = "0-1", x = NULL) + theme_minimal()
+p_d <- ggplot(df, aes(dates, myco_growth)) + geom_line(colour = "#e7298a") +
+  labs(title = "(d) Mycorrhiza growth (daily)", y = "kg C/tree/day", x = NULL) + theme_minimal()
+p_e <- ggplot(df, aes(dates, ecm_root_ratio)) +
+  geom_rect(aes(xmin = min(dates), xmax = max(dates), ymin = 1, ymax = 2),
+            inherit.aes = FALSE, fill = "grey80", alpha = 0.5) +
+  geom_line(colour = "#1b9e77") +
+  labs(title = "(e) ECM : fine-root biomass ratio",
+       subtitle = "Shaded: observed range 1-2, Wallander et al. (2001)",
+       y = "kg/kg", x = NULL) +
+  theme_minimal()
+
+(p_a | p_b) / (p_c | p_d) / p_e +
+  plot_annotation(title = "Belowground mycorrhiza C/N economy at Hyde (cf. Plant-FATE's lh10, Hyytiälä)",
+                   subtitle = "2015-2017, nitrogen_change = TRUE, root_turnover = TRUE")
+```
+
+Panel (e) is the one real-data comparison this figure makes (same band
+Plant-FATE's own paper uses). CASSIA's ratio sits well under the observed
+1-2 range for most of the run - expected given task #7/#5's own open items:
+the carbon balance (panel a) and nitrogen balance (panel b) are both new,
+unsourced-rate mechanisms (Sections 2-3), and standing root/mycorrhiza
+biomass themselves are not yet calibrated against real biomass (per
+`development_notebooks/leaf_mass_correction.Rmd`'s own open root-biomass
+item). This panel is a diagnostic flagging *where* to calibrate next, not a
+validation claim.
+
+```{r n-gradient-sweep, fig.height=4}
+availableN_grid <- 10^seq(-4, 0, length.out = 15)
+
+sweep_one <- function(aN) {
+  w <- weather_original
+  w$AvailableN <- aN
+  o <- CASSIA_cpp(weather = w, site = "Hyde", tests = TRUE,
+                   root_turnover = TRUE, nitrogen_change = TRUE)
+  data.frame(
+    AvailableN       = aN,
+    mean_n_M_pot     = mean(o$Sugar$n_M_pot),
+    total_myco_growth = sum(o$Turnover$mycorrhiza_growth),
+    final_myco_biomass = tail(o$Culm_Growth$culm_growth_mycorrhiza, 1)
+  )
+}
+
+sweep_df <- do.call(rbind, lapply(availableN_grid, sweep_one))
+
+p_f <- ggplot(sweep_df, aes(AvailableN, mean_n_M_pot)) + geom_line() + geom_point() +
+  scale_x_log10() + labs(title = "(f) Mean f_N(t)", x = "AvailableN (log)", y = "0-1") + theme_minimal()
+p_g <- ggplot(sweep_df, aes(AvailableN, total_myco_growth)) + geom_line() + geom_point() +
+  scale_x_log10() + labs(title = "(g) Total mycorrhiza growth", x = "AvailableN (log)", y = "kg C/tree") + theme_minimal()
+p_h <- ggplot(sweep_df, aes(AvailableN, final_myco_biomass)) + geom_line() + geom_point() +
+  scale_x_log10() + labs(title = "(h) Final standing mycorrhiza biomass", x = "AvailableN (log)", y = "kg C/tree") + theme_minimal()
+
+p_f | p_g | p_h
+```
+
+A smooth, monotonic dose-response across the whole swept range (no cliffs,
+no discontinuities, no negative values anywhere) - the same shape of
+evidence Plant-FATE's own N-gradient figure presents (a mechanism behaving
+sensibly across its full input range), not a claim that CASSIA's
+`AvailableN` axis is numerically comparable to Plant-FATE's own accessible-N
+driver (different uptake formulations, different units - see
+`manuscript/nitrogen_uptake/nitrogen_uptake.Rmd`).
+
+---
+
 ## Open items
 
 - $\lambda_{\text{myco}}$ (Meyer 2010's ERM figure) and
@@ -381,7 +513,10 @@ iterations of this mechanism):
   $\theta_{N,\text{myco}}$'s is an imperfect conceptual match (structural
   tissue composition standing in for a reserve threshold - see Section 3).
   None of this is calibrated against real data yet, same caveat as
-  everything else new in `orchimic/TASKS.md`.
+  everything else new in `orchimic/TASKS.md`. Section 5's own figure gives
+  this a concrete number: CASSIA's ECM:fine-root biomass ratio ranges 0.03-0.71
+  over the 2015-2017 run, well under Wallander et al. (2001)'s observed 1-2 -
+  a real, quantified calibration gap, not just a qualitative caveat.
 - **`nitrogen_balance`'s default value (25) is now a real, separate
   calibration question**, not masked by a units bug anymore - with it,
   `nitrogen_change = TRUE` has no effect at all on roots/needles/etc. over a

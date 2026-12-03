@@ -57,6 +57,8 @@ void log_sugar(int day,
                const double respiration_growth,
                const double respiration_maintenance,
                const double nitrogen_balance,
+               const double mycorrhiza_carbon_balance,
+               const double mycorrhiza_nitrogen_balance,
                const uptake_structre& uptake,
                const bool& tree_alive,
                output_vector& out) {
@@ -110,6 +112,8 @@ void log_sugar(int day,
 
   // Misc
   out.nitrogen_balance[days_gone + day] = nitrogen_balance;
+  out.mycorrhiza_carbon_balance[days_gone + day] = mycorrhiza_carbon_balance;
+  out.mycorrhiza_nitrogen_balance[days_gone + day] = mycorrhiza_nitrogen_balance;
   out.tree_alive[days_gone + day]       = tree_alive;
 }
 

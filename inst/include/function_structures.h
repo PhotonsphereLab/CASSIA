@@ -847,6 +847,8 @@ struct output_vector {
   resp_vector respiration_output = {};
   growth_vector nitrogen_capacity_vector = {};
   std::vector<double> nitrogen_balance = {0.0};
+  std::vector<double> mycorrhiza_carbon_balance = {0.0};
+  std::vector<double> mycorrhiza_nitrogen_balance = {0.0};
   uptake_structre_vector uptake_vector = {};
   std::vector<bool> tree_alive = {true};
   std::vector<double> sugar = {0.0};

@@ -461,6 +461,8 @@ void log_sugar(int day,
                const double respiration_growth,
                const double respiration_maintenance,
                const double nitrogen_balance,
+               const double mycorrhiza_carbon_balance,
+               const double mycorrhiza_nitrogen_balance,
                const uptake_structre& uptake,
                const bool& tree_alive,
                output_vector& out);

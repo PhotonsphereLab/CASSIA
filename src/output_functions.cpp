@@ -67,6 +67,8 @@ Rcpp::DataFrame createSugarDataFrame(const output_vector& out) {
   lst.push_back(out.nitrogen_capacity_vector.height, "nitrogen_capacity_height");
   lst.push_back(out.nitrogen_capacity_vector.bud, "nitrogen_capacity_bud");
   lst.push_back(out.nitrogen_capacity_vector.roots, "nitrogen_capacity_roots");
+  lst.push_back(out.mycorrhiza_carbon_balance, "mycorrhiza_carbon_balance");
+  lst.push_back(out.mycorrhiza_nitrogen_balance, "mycorrhiza_nitrogen_balance");
   return Rcpp::DataFrame(lst);
 }
 
@@ -111,6 +113,8 @@ Rcpp::DataFrame createCulmGrowthDataFrame(const output_vector& out) {
   lst.push_back(out.nitrogen_capacity_vector.height, "nitrogen_capacity_height");
   lst.push_back(out.nitrogen_capacity_vector.bud, "nitrogen_capacity_bud");
   lst.push_back(out.nitrogen_capacity_vector.roots, "nitrogen_capacity_roots");
+  lst.push_back(out.mycorrhiza_carbon_balance, "mycorrhiza_carbon_balance");
+  lst.push_back(out.mycorrhiza_nitrogen_balance, "mycorrhiza_nitrogen_balance");
   return Rcpp::DataFrame(lst);
 }
 
