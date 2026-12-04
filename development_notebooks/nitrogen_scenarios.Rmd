@@ -128,11 +128,15 @@ one of them runs in this notebook.
 **What this notebook actually exercises** (`organ_level_sugar = FALSE`):
 a per-day capacity gate. `nitrogen_balance` is a *fixed input* for the
 whole run - nothing in this pathway ever changes it. Each day,
-`nitrogen_storage()` (`sugar_model.cpp`) turns it into a capacity fraction
-by comparing it against a hardcoded organ constant (4.0 for the
-whole-tree "all" case used here), and `actual_growth()` applies that
-fraction as `min(sugar_storage, nitrogen_capacity)` - whichever resource,
-carbon or nitrogen, is scarcer on a given day wins.
+`nitrogen_storage()` (`sugar_model.cpp:101-120`) compares the organ's
+*available* nitrogen (its share of `nitrogen_balance`) against the
+*required* nitrogen for today's actual growth (`theta_N_all` times the
+kg-C growth being attempted, both genuinely kg N - the pre-2026-12-03
+version compared the raw balance directly against a hardcoded constant
+instead, a dimensionally meaningless comparison task #5 fixed), and
+`actual_growth()` applies the resulting fraction as
+`min(sugar_storage, nitrogen_capacity)` - whichever resource, carbon or
+nitrogen, is scarcer on a given day wins.
 
 ```{r nitrogen-gate-diagram, echo=FALSE, results='asis'}
 cat('
@@ -142,23 +146,22 @@ stateDiagram-v2
 
     state "nitrogen_change" as NitrogenChange <<choice>>
     NitrogenChange --> CapacityOne : FALSE, Control
-    NitrogenChange --> NitrogenStorage : TRUE, High Medium or Low
+    NitrogenChange --> NitrogenStorage : TRUE
 
     CapacityOne : nitrogen_capacity = 1.0
     CapacityOne : nitrogen_balance value is never read
 
-    NitrogenStorage : nitrogen_storage function
-    NitrogenStorage : ratio = nitrogen_balance divided by capacity_const
+    NitrogenStorage : nitrogen_storage(available_N, required_N)
+    NitrogenStorage : available_N = nitrogen_balance / 5, the organs share
+    NitrogenStorage : required_N = theta_N_all times todays total growth across all 5 organs, kg C
     NitrogenStorage --> RatioCheck
 
-    state "ratio at least 1.0" as RatioCheck <<choice>>
+    state "available_N at least required_N" as RatioCheck <<choice>>
     RatioCheck --> CapacityOne2 : yes
     RatioCheck --> CapacityRatio : no
 
     CapacityOne2 : nitrogen_capacity = 1.0
-    CapacityOne2 : High, 25 over 5 is 5.0, clears all at 4.0
-    CapacityRatio : nitrogen_capacity = ratio, below 1.0
-    CapacityRatio : Medium 0.625, Low 0.375
+    CapacityRatio : nitrogen_capacity = available_N divided by required_N, below 1.0
 
     CapacityOne --> ActualGrowth
     CapacityOne2 --> ActualGrowth
@@ -173,6 +176,16 @@ stateDiagram-v2
 ')
 ```
 
+Required nitrogen is tiny relative to any of Control/High/Medium/Low's
+share of `nitrogen_balance` (25/12.5/7.5 kg N yr⁻¹) - on a real Hyde run,
+`theta_N_all` (0.008 kg N/kg C) times a typical growing-season day's total
+growth across all 5 organs (~0.013 kg C) is ~0.0001 kg N, against an
+available share of 1.5-5.0 kg N even at the lowest level tested. So
+`nitrogen_capacity` is 1.0 on every day of every scenario here - this
+per-day gate never actually binds at these levels, which is also why
+Section 3's height/diameter trajectories below don't visibly diverge by
+nitrogen level (see the question you asked about this).
+
 `potential growth` here comes from `growth.cpp`, driven purely by
 temperature and phenology - it never sees carbon or nitrogen. Both
 resources only enter at the `actual_growth()` step above, as a cap on that
@@ -180,47 +193,38 @@ potential.
 
 **The genuine feedback loop** (`organ_level_sugar = TRUE`, exercised in
 Section 4 below): growth actually consumes nitrogen and uptake has to
-replenish it - this is the "uptake and all that jazz." Each
-day, realized growth is converted to an N cost per organ (tissue N-content
-constants from Korhonen 2013, divided by an assumed 0.5 C-content
-fraction to get N:C), and `nitrogen_balance` is debited by that cost and
-credited by `uptake.total_uptake`:
+replenish it. Each day, `nitrogen_balance` is debited by realized
+growth's N cost and credited by uptake plus retranslocated litter N.
+Root and myco uptake are each their own saturating function of biomass
+and soil N (omitted below - the carbon-for-N trading between them is a
+separate question, see task #1):
 
 ```{r nitrogen-uptake-diagram, echo=FALSE, results='asis'}
 cat('
 <pre class="mermaid">
 stateDiagram-v2
     [*] --> NitrogenBalance
-    NitrogenBalance --> NitrogenConsumed : growth times organ N to C ratio, summed across organs
-    NitrogenConsumed --> RootUptake
-    NitrogenConsumed --> MycoUptake
-    RootUptake : saturating function of root biomass and a fixed soil N value of 0.5
-    MycoUptake : saturating function of myco biomass and soil N, scaled by sugar paid to the fungus
+
+    NitrogenBalance --> Consumed : debited, growths N cost summed across organs
     RootUptake --> TotalUptake
     MycoUptake --> TotalUptake
-    TotalUptake --> NitrogenBalance : balance increases by uptake minus consumed, carried to next day
+    TotalUptake --> NitrogenBalance : credited
+    Retranslocated --> NitrogenBalance : credited, todays litter N resorbed
+
     NitrogenBalance --> [*]
 </pre>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true});</script>
 ')
 ```
 
-Notes on this loop (`nitrogen_uptake()`, `sugar_model.cpp:208-248`): the
-soil-N input (`N = 0.5`) is a hardcoded placeholder, not read from real
-soil data or from `nitrogen_balance` itself - it's marked `TODO` in the
-source (`root_biomass`/`mycorrhizal_biomass` from the *previous* day).
-Root uptake is throttled by `free_sugar_percentage` (uptake needs "free"
-sugar the tree hasn't already committed to the mycorrhiza); mycorrhizal
-transfer is a saturating function of how much sugar the tree pays the
-fungus - a genuine carbon-for-nitrogen trade. Note uptake itself never
-responds to how full `nitrogen_balance` already is - only to biomass and
-that fixed soil-N constant - which is why the pool only ever grows in
-Section 4's runs; a down-regulation fix for this was considered and
-deliberately deferred there. One bug spotted while first tracing this -
-immediately after the balance update, `sugar_model.cpp` used to set
-`nitrogen_capacity.height = nitrogen_balance` directly, skipping
-`nitrogen_storage()` entirely - **has since been fixed** (Section 4.2),
-along with every organ-level capacity call passing the shared `"all"`
-placeholder instead of its own organ and the raw (undivided) balance.
+`nitrogen_uptake()` (`sugar_model.cpp:187-236`) actually splits `Myco
+uptake` into a transfer to the tree (scaled by sugar paid to the fungus)
+and a remainder the fungus keeps for itself, and gates `Root uptake` on
+free sugar being available - task #1 territory, not this notebook's. One
+bug already fixed (Section 4.2): every organ-level capacity call used to
+share one `"all"` placeholder and the raw (undivided) balance instead of
+its own organ and `nitrogen_storage()`.
 
 ---
 
