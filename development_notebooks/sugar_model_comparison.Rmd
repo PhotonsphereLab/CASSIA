@@ -211,7 +211,7 @@ if (has_obs) {
     su_xsh     = yu_data$sugar.xylem.sh,
     su_xst     = yu_data$sugar.xylem.st,
     st_needles = yu_data$starch.needles,
-    st_phloem  = yu_data$starch.phloem,
+    st_phloem  = yu_data$starch.starch, # yu.data.csv names this column "starch.starch" (typo for starch.phloem)
     st_roots   = yu_data$starch.root,
     st_xsh     = yu_data$starch.xylem.sh,
     st_xst     = yu_data$starch.xylem.st
