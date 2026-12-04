@@ -1,5 +1,5 @@
 ---
-title: "Nitrogen scenarios: whole-tree sugar model"
+title: "Nitrogen within the tree: an AvailableN gradient"
 author: "Joanna"
 date: "`r Sys.Date()`"
 output:
@@ -17,22 +17,30 @@ knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
 
 ## What this document does
 
-This notebook isolates the nitrogen question: fixed nitrogen levels run on
-the whole-tree (`organ_level_sugar = FALSE`) sugar pathway, compared
-against real observed SMEAR II height (Section 3). Section 4 reruns the
-same nitrogen levels on the organ-level sugar pathway
-(`organ_level_sugar = TRUE`), where `nitrogen_balance` is a genuinely
-depleting/replenishing pool rather than a frozen input, to look at the
-within-year (and across-year) nitrogen dynamics that mechanism actually
-produces. Moved out of `height_correction.Rmd` (which now only covers the
-non-nitrogen height/diameter-vs-observations baseline) so the two
-questions don't share one notebook.
+This notebook is about the **tree's own** nitrogen economy - uptake,
+`nitrogen_balance`, the per-organ capacity gate, and whether any of that
+ever actually limits growth. It deliberately does *not* cover mycorrhiza's
+own, separate nitrogen account (`mycorrhiza_nitrogen_balance`) - see
+`development_notebooks/mycorrhiza_carbon_nitrogen_balance.Rmd` for that.
+
+**Rewritten 2026-12-04** around a gradient over `AvailableN` (Franklin
+2014's volumetric soil N availability, the actual driver of
+`nitrogen_uptake()`), replacing an earlier version built on discrete
+Low/Medium/High scenarios that swept `nitrogen_balance`'s *initial value*
+instead. That approach turned out not to test anything real: confirmed
+directly (`orchimic/TASKS.md` task #5), `nitrogen_balance` is not a frozen
+input in either sugar pathway - it climbs from whatever it's seeded at
+regardless, and the default seed (25) is already so generous relative to
+real per-day N costs that no seed value in a realistic range ever runs out
+within a normal simulation length. Sweeping `AvailableN` instead tests the
+actual rate-controlling driver, not an initial condition that gets
+swamped either way.
 
 All runs below use `height_diameter_correction = TRUE` (Mäkelä 1999
-structural-balance damping on height, see
-`manuscript/paper_plan.Rmd` Supplementary Material), so the height
-trajectories here are the corrected ones, not the known-overgrown
-uncorrected baseline documented in earlier versions of this notebook.
+structural-balance damping on height, see `manuscript/paper_plan.Rmd`
+Supplementary Material) and the real 1998-2022 ERA5 record (not a short
+window - see `mycorrhiza_carbon_nitrogen_balance.Rmd`'s own design history
+for why a short window isn't trustworthy for this kind of question).
 
 ```{r libraries}
 devtools::load_all(quiet = TRUE)
@@ -56,7 +64,7 @@ obs_col <- "#762a83"   # purple: observed, matches height_correction.Rmd's pub f
 
 Same `h0`/`D0` overrides as `height_correction.Rmd`/`sugar_calibration.Rmd`'s
 long-run scenario, so all three notebooks start the simulated tree at the
-same point (12m height, matching the real stand's 1998 starting height
+same point (12 m height, matching the real stand's 1998 starting height
 below).
 
 ```{r setup-data}
@@ -88,7 +96,8 @@ dates_1998_2022 <- weather_1998_2022$dates
 ### 1.3  Observed stand data (SMEAR II)
 
 Real basal-area-weighted mean pine height and diameter at Hyytiälä - field
-inventory data, not model output.
+inventory data, not model output. Used in Section 3 as a sanity backdrop,
+not a formal validation target.
 
 ```{r load-biomass}
 filter_smear <- function(vars) {
@@ -104,7 +113,6 @@ diameter_df <- filter_smear(c("BA weighted mean DBH pine",
                               "pine DBH arithmetic mean",
                               "pine diameter BA weighted mean"))
 
-# Keep only the primary measurement for cleaner scenario plots
 height_df   <- height_df[height_df$variable == "tree_height_baseal_area_weighted_mean", ]
 diameter_df <- diameter_df[diameter_df$variable == "pine diameter BA weighted mean", ]
 
@@ -122,30 +130,27 @@ obs_diameter <- data.frame(
 
 ## 2  How nitrogen can limit growth
 
-Two mechanisms exist in the C++ for nitrogen to constrain growth, and only
-one of them runs in this notebook.
+Two mechanisms exist in the C++ for nitrogen to constrain growth:
 
-**What this notebook actually exercises** (`organ_level_sugar = FALSE`):
-a per-day capacity gate. **Correction (2026-12-04)**: `nitrogen_balance`
-is *not* a fixed input here - checked directly (`sugar_model.cpp`'s
-`nitrogen_balance` update, the same lines Section 4 below describes, run
-whenever `nitrogen_change = TRUE` regardless of `organ_level_sugar`;
-confirmed empirically, this exact Section's own setup, `nitrogen_balance`
-climbs from a seed of 25/12.5/7.5 to 66.0/53.5/48.5 by the end of a 25-year
-run). `organ_level_sugar` does not gate this update at all - the "genuine
-feedback loop" framing below (contrasting this pathway against Section 4's)
-is wrong on this specific point; both pathways update `nitrogen_balance`
-identically. What the capacity gate itself does each day is unaffected by
-this correction: `nitrogen_storage()` (`sugar_model.cpp:101-120`) compares
-the organ's
+**The whole-tree capacity gate** (`organ_level_sugar = FALSE`): each day,
+`nitrogen_storage()` (`sugar_model.cpp:101-120`) compares the organ's
 *available* nitrogen (its share of `nitrogen_balance`) against the
 *required* nitrogen for today's actual growth (`theta_N_all` times the
-kg-C growth being attempted, both genuinely kg N - the pre-2026-12-03
-version compared the raw balance directly against a hardcoded constant
-instead, a dimensionally meaningless comparison task #5 fixed), and
-`actual_growth()` applies the resulting fraction as
+kg-C growth being attempted, both genuinely kg N since task #5's units
+fix), and `actual_growth()` applies the resulting fraction as
 `min(sugar_storage, nitrogen_capacity)` - whichever resource, carbon or
 nitrogen, is scarcer on a given day wins.
+
+**The organ-level pathway** (`organ_level_sugar = TRUE`): the same capacity
+check runs per organ instead of once for the whole tree, with its own
+threshold per organ (`theta_N_needles`/`theta_N_roots`/etc.).
+
+`nitrogen_balance` itself updates identically in **both** pathways whenever
+`nitrogen_change = TRUE` - credited by `uptake.total_uptake`, debited by
+realized growth's N cost (`sugar_model.cpp`, checked directly: confirmed
+climbing from its seed in either pathway, not frozen in one and dynamic in
+the other). `organ_level_sugar` only changes whether the capacity check is
+one number for the whole tree or five separate ones.
 
 ```{r nitrogen-gate-diagram, echo=FALSE, results='asis'}
 cat('
@@ -161,8 +166,8 @@ stateDiagram-v2
     CapacityOne : nitrogen_balance value is never read
 
     NitrogenStorage : nitrogen_storage(available_N, required_N)
-    NitrogenStorage : available_N = nitrogen_balance / 5, the organs share
-    NitrogenStorage : required_N = theta_N_all times todays total growth across all 5 organs, kg C
+    NitrogenStorage : available_N = organ share of nitrogen_balance
+    NitrogenStorage : required_N = theta_N times todays growth, kg N
     NitrogenStorage --> RatioCheck
 
     state "available_N at least required_N" as RatioCheck <<choice>>
@@ -185,654 +190,149 @@ stateDiagram-v2
 ')
 ```
 
-Required nitrogen is tiny relative to any of Control/High/Medium/Low's
-share of `nitrogen_balance` (25/12.5/7.5 kg N yr⁻¹) - on a real Hyde run,
-`theta_N_all` (0.008 kg N/kg C) times a typical growing-season day's total
-growth across all 5 organs (~0.013 kg C) is ~0.0001 kg N, against an
-available share of 1.5-5.0 kg N even at the lowest level tested. So
-`nitrogen_capacity` is 1.0 on every day of every scenario here - this
-per-day gate never actually binds at these levels, which is also why
-Section 3's height/diameter trajectories below don't visibly diverge by
-nitrogen level (see the question you asked about this).
-
-`potential growth` here comes from `growth.cpp`, driven purely by
-temperature and phenology - it never sees carbon or nitrogen. Both
-resources only enter at the `actual_growth()` step above, as a cap on that
-potential.
-
-**The genuine feedback loop** (`organ_level_sugar = TRUE`, exercised in
-Section 4 below): growth actually consumes nitrogen and uptake has to
-replenish it. Each day, `nitrogen_balance` is debited by realized
-growth's N cost and credited by uptake plus retranslocated litter N.
-Root and myco uptake are each their own saturating function of biomass
-and soil N (omitted below - the carbon-for-N trading between them is a
-separate question, see task #1):
-
-```{r nitrogen-uptake-diagram, echo=FALSE, results='asis'}
-cat('
-<pre class="mermaid">
-stateDiagram-v2
-    [*] --> NitrogenBalance
-
-    NitrogenBalance --> Consumed : debited, growths N cost summed across organs
-    RootUptake --> TotalUptake
-    MycoUptake --> TotalUptake
-    TotalUptake --> NitrogenBalance : credited
-    Retranslocated --> NitrogenBalance : credited, todays litter N resorbed
-
-    NitrogenBalance --> [*]
-</pre>
-<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
-<script>mermaid.initialize({startOnLoad:true});</script>
-')
-```
-
-`nitrogen_uptake()` (`sugar_model.cpp:187-236`) actually splits `Myco
-uptake` into a transfer to the tree (scaled by sugar paid to the fungus)
-and a remainder the fungus keeps for itself, and gates `Root uptake` on
-free sugar being available - task #1 territory, not this notebook's. One
-bug already fixed (Section 4.2): every organ-level capacity call used to
-share one `"all"` placeholder and the raw (undivided) balance instead of
-its own organ and `nitrogen_storage()`.
+`potential growth` comes from `growth.cpp`, driven purely by temperature and
+phenology - it never sees carbon or nitrogen. Both resources only enter at
+the `actual_growth()` step above, as a cap on that potential. Section 3
+tests whether that cap ever actually binds, across a real range of nitrogen
+supply rather than one fixed default.
 
 ---
 
-## 3  Nitrogen scenarios
+## 3  The AvailableN gradient
 
-Same three constant nitrogen levels as `sugar_calibration.Rmd` (30/50/100%
-of the baseline 25 kg N ha⁻¹ yr⁻¹), on the default (whole-tree) sugar
-pathway, plus an unconstrained Control.
+`AvailableN` (g N m⁻³, Franklin 2014's $N_{av}$) is the actual input
+`nitrogen_uptake()` reads - not `nitrogen_balance`'s seed. Swept here from
+$10^{-4}$ to $10^{2}$ (six orders of magnitude either side of the default,
+0.0507), on both pathways, `nitrogen_change = TRUE` throughout.
 
-`nitrogen_change = TRUE` is required for `nitrogen_balance` to actually be
-read (see note below) - with it `FALSE`, the model always treats nitrogen
-as non-limiting regardless of `nitrogen_balance`'s value, which is why
-Control uses `nitrogen_change = FALSE` and the three levels use `TRUE`.
-
-```{r run-nitrogen}
-run_nitrogen <- function(nitrogen_balance, nitrogen_change = FALSE,
-                         nitrogen_contrast = FALSE) {
-  # nitrogen_balance0 (its initial value) moved into the parameter table
-  # 2026-12-04 - no longer a CASSIA_cpp() argument, see
-  # orchimic/TASKS.md task #1/data-raw/building_data.R row 99. Override it
-  # here the same way any other parameter is overridden. (This also means
-  # what this function sweeps is only ever an initial condition, not an
-  # equilibrium nitrogen supply - see Section 2/this document's own
-  # conclusion that nitrogen_uptake() swamps any starting value within
-  # about a year regardless of where it began.)
-  parameters_n <- parameters_2015$parameters_test
-  parameters_n["nitrogen_balance0", "Hyde"] <- nitrogen_balance
-  CASSIA_cpp(
-    weather                    = weather_1998_2022,
-    site                       = "Hyde",
-    pPREL                      = c(parameters_2015$pPREL, parameters_2015$N_parameters),
-    parameters                 = parameters_n,
-    common                     = common_p,
-    ratios                     = ratios_p,
-    sperling                   = parameters_2015$sperling_test,
-    needle_mass_in             = 0,
-    Throughfall                = parameters_2015$Throughfall,
-    photosynthesis_as_input    = FALSE,
-    nitrogen_change            = nitrogen_change,
-    nitrogen_contrast          = nitrogen_contrast,
-    preles                     = TRUE,
-    fAPAR_Tian                 = TRUE,
-    organ_level_sugar          = FALSE,
-    needle_mass_grows          = TRUE,
-    height_diameter_correction = TRUE,
-    pipe_model_correction      = TRUE
+```{r availableN-gradient}
+run_gradient <- function(aN, organ_level_sugar) {
+  w <- weather_1998_2022
+  w$AvailableN <- aN
+  o <- CASSIA_cpp(
+    weather = w, site = "Hyde",
+    pPREL = c(parameters_2015$pPREL, parameters_2015$N_parameters),
+    parameters = parameters_2015$parameters_test,
+    common = common_p, ratios = ratios_p, sperling = parameters_2015$sperling_test,
+    needle_mass_in = 0, Throughfall = parameters_2015$Throughfall,
+    photosynthesis_as_input = FALSE, nitrogen_change = TRUE,
+    preles = TRUE, fAPAR_Tian = TRUE, organ_level_sugar = organ_level_sugar,
+    needle_mass_grows = TRUE, height_diameter_correction = TRUE,
+    pipe_model_correction = TRUE
+  )
+  data.frame(
+    AvailableN = aN, organ_level_sugar = organ_level_sugar,
+    final_height = tail(o$Culm_Growth$culm_growth_height, 1),
+    final_diameter = tail(o$Culm_Growth$culm_growth_diameter, 1),
+    mean_cap_needles = mean(o$Sugar$nitrogen_capacity_needles, na.rm = TRUE),
+    mean_cap_roots = mean(o$Sugar$nitrogen_capacity_roots, na.rm = TRUE),
+    final_n_balance = tail(o$Sugar$nitrogen_balance, 1),
+    total_uptake = sum(o$Sugar$total_uptake, na.rm = TRUE),
+    any_died = any(!o$Culm_Growth$tree_alive)
   )
 }
 
-n_cols <- c(Control = "#4d4d4d", High = "#1b7837",
-           Medium = "#e08214", Low = "#377eb8")
-
-CASSIA_control  <- run_nitrogen(25,          nitrogen_change = FALSE)
-CASSIA_N_high   <- run_nitrogen(25,          nitrogen_change = TRUE)
-CASSIA_N_medium <- run_nitrogen(25 * 0.5,    nitrogen_change = TRUE)
-CASSIA_N_low    <- run_nitrogen(25 * 0.3,    nitrogen_change = TRUE)
+aN_grid <- 10^seq(-4, 2, length.out = 13)
+grad_false <- do.call(rbind, lapply(aN_grid, run_gradient, organ_level_sugar = FALSE))
+grad_true  <- do.call(rbind, lapply(aN_grid, run_gradient, organ_level_sugar = TRUE))
+grad_df <- rbind(grad_false, grad_true)
+grad_df$pathway <- factor(ifelse(grad_df$organ_level_sugar, "organ-level", "whole-tree"))
 ```
 
-### 3.1  Height and diameter under Control/high/medium/low nitrogen
+```{r availableN-plots, fig.height=9, echo=FALSE}
+p_height <- ggplot(grad_df, aes(AvailableN, final_height, colour = pathway)) +
+  geom_line() + geom_point() + scale_x_log10() +
+  geom_hline(yintercept = tail(obs_height$value, 1), linetype = "dashed", colour = obs_col) +
+  labs(title = "(a) Final height vs. AvailableN",
+       subtitle = "Dashed: last real SMEAR II observation",
+       x = "AvailableN (log)", y = "m") + pub_theme
+p_diameter <- ggplot(grad_df, aes(AvailableN, final_diameter, colour = pathway)) +
+  geom_line() + geom_point() + scale_x_log10() +
+  geom_hline(yintercept = tail(obs_diameter$value, 1), linetype = "dashed", colour = obs_col) +
+  labs(title = "(b) Final diameter vs. AvailableN",
+       subtitle = "Dashed: last real SMEAR II observation",
+       x = "AvailableN (log)", y = "m") + pub_theme
+p_cap <- ggplot(grad_df, aes(AvailableN, mean_cap_needles, colour = pathway)) +
+  geom_line() + geom_point() + scale_x_log10() + ylim(0, 1.05) +
+  labs(title = "(c) Mean nitrogen_capacity_needles vs. AvailableN",
+       x = "AvailableN (log)", y = "0-1") + pub_theme
+p_uptake <- ggplot(grad_df, aes(AvailableN, total_uptake, colour = pathway)) +
+  geom_line() + geom_point() + scale_x_log10() + scale_y_log10() +
+  labs(title = "(d) Total uptake over 25 years vs. AvailableN",
+       subtitle = "Log-log: uptake itself responds strongly",
+       x = "AvailableN (log)", y = "kg N (log)") + pub_theme
+p_balance <- ggplot(grad_df, aes(AvailableN, final_n_balance, colour = pathway)) +
+  geom_line() + geom_point() + scale_x_log10() + scale_y_log10() +
+  labs(title = "(e) Final nitrogen_balance vs. AvailableN",
+       x = "AvailableN (log)", y = "kg N (log)") + pub_theme
 
-```{r plot-n-clean, echo=FALSE, fig.width = 12, fig.height = 9}
-height_n_long <- rbind(
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_control$Culm_Growth$culm_growth_height,  N = "Control"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_high$Culm_Growth$culm_growth_height,   N = "High"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_medium$Culm_Growth$culm_growth_height, N = "Medium"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_low$Culm_Growth$culm_growth_height,    N = "Low")
-)
-height_n_long$N <- factor(height_n_long$N, levels = c("Control", "High", "Medium", "Low"))
-
-diameter_n_long <- rbind(
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_control$Culm_Growth$culm_growth_diameter,  N = "Control"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_high$Culm_Growth$culm_growth_diameter,   N = "High"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_medium$Culm_Growth$culm_growth_diameter, N = "Medium"),
-  data.frame(dates = dates_1998_2022,
-             value = CASSIA_N_low$Culm_Growth$culm_growth_diameter,    N = "Low")
-)
-diameter_n_long$N <- factor(diameter_n_long$N, levels = c("Control", "High", "Medium", "Low"))
-
-p_n_height <- ggplot() +
-  geom_line(data = height_n_long, aes(x = dates, y = value, colour = N),
-            linewidth = 0.9) +
-  geom_point(data = transform(obs_height, N = "Observed"),
-             aes(x = dates, y = value, colour = "Observed"),
-             shape = 17, size = 3) +
-  scale_colour_manual(name = NULL, values = c(n_cols, Observed = obs_col)) +
-  scale_x_date(date_breaks = "4 years", date_labels = "%Y") +
-  coord_cartesian(ylim = c(12, NA)) +
-  labs(title = "Height", x = NULL, y = "Height (m)") +
-  pub_theme
-
-final_height_n <- aggregate(value ~ N, data = height_n_long,
-                            FUN = function(x) tail(x, 1))
-obs_final_height_n <- tail(obs_height$value, 1)
-
-p_n_height_final <- ggplot(final_height_n, aes(x = N, y = value, fill = N)) +
-  geom_col(width = 0.6, show.legend = FALSE) +
-  geom_hline(yintercept = obs_final_height_n, linetype = "dashed",
-             colour = obs_col, linewidth = 0.8) +
-  annotate("text", x = Inf, y = obs_final_height_n, label = "Observed (2022)",
-           hjust = 1.05, vjust = -0.6, colour = obs_col, size = 3.2) +
-  scale_fill_manual(values = n_cols) +
-  coord_cartesian(ylim = c(12, NA)) +
-  labs(title = "Final height (2022)", x = NULL, y = "Height (m)") +
-  pub_theme
-
-p_n_diameter <- ggplot() +
-  geom_line(data = diameter_n_long, aes(x = dates, y = value, colour = N),
-            linewidth = 0.9) +
-  geom_point(data = transform(obs_diameter, N = "Observed"),
-             aes(x = dates, y = value, colour = "Observed"),
-             shape = 17, size = 3) +
-  scale_colour_manual(name = NULL, values = c(n_cols, Observed = obs_col)) +
-  scale_x_date(date_breaks = "4 years", date_labels = "%Y") +
-  labs(title = "Diameter", x = NULL, y = "Diameter (m)") +
-  pub_theme
-
-final_diameter_n <- aggregate(value ~ N, data = diameter_n_long,
-                              FUN = function(x) tail(x, 1))
-obs_final_diameter_n <- tail(obs_diameter$value, 1)
-
-p_n_diameter_final <- ggplot(final_diameter_n, aes(x = N, y = value, fill = N)) +
-  geom_col(width = 0.6, show.legend = FALSE) +
-  geom_hline(yintercept = obs_final_diameter_n, linetype = "dashed",
-             colour = obs_col, linewidth = 0.8) +
-  annotate("text", x = Inf, y = obs_final_diameter_n, label = "Observed (2022)",
-           hjust = 1.05, vjust = -0.6, colour = obs_col, size = 3.2) +
-  scale_fill_manual(values = n_cols) +
-  labs(title = "Final diameter (2022)", x = NULL, y = "Diameter (m)") +
-  pub_theme
-
-row_height   <- (p_n_height   | p_n_height_final)   + plot_layout(widths = c(2, 1))
-row_diameter <- (p_n_diameter | p_n_diameter_final) + plot_layout(widths = c(2, 1))
-
-(row_height / row_diameter) +
-  plot_layout(guides = "collect") +
-  plot_annotation(
-    title = "Height and diameter under Control/high/medium/low nitrogen, 1998–2022",
-    theme = theme(plot.title = element_text(face = "bold", size = 15))
-  ) &
-  theme(legend.position = "bottom")
+(p_height | p_diameter) / (p_cap | p_uptake) / p_balance
 ```
 
-**Correction (2026-12-04), replacing both claims this paragraph used to
-make.** Two things here were stale, left from before task #5's units fix
-and from never having directly checked whether `nitrogen_balance` updates
-in this pathway:
+**Panels (d) and (e) show the mechanism genuinely works**: uptake and the
+standing `nitrogen_balance` both respond to `AvailableN` across the full
+six orders of magnitude, in both pathways, by several orders of magnitude
+in return (e.g. whole-tree total uptake: 0.075 kg N at the lowest
+`AvailableN` tested up to 7235 kg N at the highest). `nitrogen_uptake()`
+is not broken or inert.
 
-1. **High/Medium/Low don't actually differ at all** - confirmed directly
-   (final height/diameter identical to 4+ decimal places across
-   Control/High/Medium/Low on a fresh run). `nitrogen_storage()` no longer
-   compares `nitrogen_balance/5` against a bare constant (4.0) - task #5
-   fixed that dimensionally-meaningless comparison, so it now compares
-   genuine required-N against available-N (both kg N), and required N is
-   tiny enough (Section 2) that `nitrogen_capacity` sits at 1.0 for all
-   four scenarios, all 25 years. The "Medium/Low genuinely throttle"
-   description above was the *pre-fix* mechanism's behaviour, not the
-   current one.
-2. **`nitrogen_balance` is not a fixed input even here** - see Section 2's
-   own correction above. It climbs from its seed value throughout the run
-   in exactly the same way Section 4 describes, regardless of
-   `organ_level_sugar`. Since it never meaningfully drains either (task #1:
-   `nitrogen_uptake()`'s magnitude swamps realistic N costs), any seed
-   value converges toward "generous" within about a year - which is the
-   real reason Control/High/Medium/Low don't diverge, not a frozen input
-   applying a constant throttle.
+**Panels (a)-(c) show none of it ever reaches growth.** `nitrogen_capacity`
+sits at exactly 1.0 across the *entire* gradient, both pathways - and final
+height/diameter are completely flat (22.94 m / 0.2154 m whole-tree,
+13.56 m / 0.166 m organ-level, identical at every single `AvailableN`
+value tested, down to the value shown). No tree dies anywhere on the
+gradient either.
 
-So Section 4 below isn't "the genuine feedback loop this pathway lacks" -
-both pathways have it. What Section 4 actually adds is tracking organ-level
-nitrogen costs individually rather than one whole-tree total - see its own
-text for what that does and doesn't change.
+### Why it never binds
+
+The missing piece is `nitrogen_balance`'s own **seed**, not the uptake rate.
+Even at the very bottom of the gradient (`AvailableN` = $10^{-4}$, uptake
+~0.075 kg N over 25 years - essentially nothing), `final_n_balance` only
+drifts from its seed of 25 up to ~24.7-25.1: real per-day N costs
+(`theta_N_all` times a typical day's kg-C growth) are themselves so tiny
+(task #5: ~0.0001 kg N on a typical growing-season day) that 25 years of
+them barely dents a 25 kg N starting pool, regardless of how little gets
+credited back via uptake. The seed alone is already more buffer than the
+tree could plausibly exhaust in a realistic run length. This is the same
+conclusion `orchimic/TASKS.md` task #5 reached sweeping `nitrogen_balance`'s
+seed directly (Low/Medium/High all converged to "generous") - this
+gradient shows it holds for the *uptake rate* too, not just the seed, and
+over a far wider range than previously tested.
 
 ---
 
-## 4  Nitrogen scenarios + organ-level sugar model (within-year dynamics)
+## Open items
 
-Section 3 only exercises the whole-tree capacity gate, where
-`nitrogen_balance` is a frozen input and `uptake` never moves (Section 2).
-Switching to `organ_level_sugar = TRUE` activates the real feedback loop:
-`nitrogen_balance` is credited by root + mycorrhizal uptake and debited by
-the organ nitrogen-cost of realized growth every day, so it genuinely
-evolves within a year and across years. This section reruns the same four
-nitrogen levels as Section 3 on that pathway to see what those dynamics
-actually look like.
+- **Genuine nitrogen limitation has never been demonstrated in this model**
+  under any lever tried so far (`nitrogen_balance`'s seed, task #5;
+  `AvailableN`, this notebook). The one remaining untested lever: a seed
+  near zero *combined with* low `AvailableN`, so there's no generous
+  buffer to fall back on at all - not tried here, since it's a more
+  synthetic scenario than either lever alone represents.
+- `nitrogen_uptake()`'s own absolute magnitude is still flagged as
+  unverified (`orchimic/TASKS.md` task #1 - `mycelial_exploration = 0.5`,
+  `// TODO: check numbers`) - this notebook confirms the mechanism
+  *responds* to its inputs correctly, which is a different question from
+  whether its calibrated rate is realistic in absolute terms.
+- Height/diameter plateau at different absolute values between pathways
+  (22.94 m whole-tree vs. 13.56 m organ-level, same `AvailableN` range) -
+  not investigated here, since it's constant across the whole gradient in
+  both cases and so orthogonal to the nitrogen question; worth a separate
+  look if the two pathways are ever meant to be interchangeable.
 
-### 4.1  Running the organ-level pathway
+## Design history
 
-```{r run-nitrogen-organ}
-run_nitrogen_organ <- function(nitrogen_balance, nitrogen_change = FALSE,
-                               nitrogen_contrast = FALSE) {
-  # nitrogen_balance0 (its initial value) moved into the parameter table
-  # 2026-12-04 - no longer a CASSIA_cpp() argument, see
-  # orchimic/TASKS.md task #1/data-raw/building_data.R row 99. NOTE: this
-  # is only ever an initial condition, not an ongoing constraint, in this
-  # pathway either - Section 2's correction above found nitrogen_balance
-  # climbs from its seed regardless of organ_level_sugar, and task #1
-  # found it never meaningfully drains (nitrogen_uptake()'s magnitude
-  # swamps realistic N costs), so sweeping it here still may not reproduce
-  # whatever differentiated Low/Medium/High behaviour was originally
-  # expected - that's a nitrogen_uptake() problem, not something this
-  # pathway was missing that the non-organ-level one has.
-  parameters_n <- parameters_2015$parameters_test
-  parameters_n["nitrogen_balance0", "Hyde"] <- nitrogen_balance
-  CASSIA_cpp(
-    weather                    = weather_1998_2022,
-    site                       = "Hyde",
-    pPREL                      = c(parameters_2015$pPREL, parameters_2015$N_parameters),
-    parameters                 = parameters_n,
-    common                     = common_p,
-    ratios                     = ratios_p,
-    sperling                   = parameters_2015$sperling_test,
-    needle_mass_in             = 0,
-    Throughfall                = parameters_2015$Throughfall,
-    photosynthesis_as_input    = FALSE,
-    nitrogen_change            = nitrogen_change,
-    nitrogen_contrast          = nitrogen_contrast,
-    preles                     = TRUE,
-    fAPAR_Tian                 = TRUE,
-    organ_level_sugar          = TRUE,
-    needle_mass_grows          = TRUE,
-    height_diameter_correction = TRUE
-  )
-}
-
-CASSIA_control_organ  <- run_nitrogen_organ(25,          nitrogen_change = FALSE)
-CASSIA_N_high_organ   <- run_nitrogen_organ(25,          nitrogen_change = TRUE)
-CASSIA_N_medium_organ <- run_nitrogen_organ(25 * 0.5,    nitrogen_change = TRUE)
-CASSIA_N_low_organ    <- run_nitrogen_organ(25 * 0.3,    nitrogen_change = TRUE)
-
-# Pulls the per-day nitrogen columns into one long table. `Uptake` is only
-# present as a list element when nitrogen_change = TRUE (CASSIA.cpp:563-569),
-# so Control (nitrogen_change = FALSE) gets zero-filled instead.
-extract_n_daily <- function(res, N_label, dates) {
-  total_uptake <- if (!is.null(res$Uptake)) res$Uptake$total_uptake else rep(0, length(dates))
-  data.table::data.table(
-    dates             = dates,
-    N                 = N_label,
-    nitrogen_balance  = res$Sugar$nitrogen_balance,
-    nitrogen_capacity = res$Sugar$nitrogen_capacity_needles,
-    total_uptake      = total_uptake
-  )
-}
-```
-
-### 4.2  Two fixes applied: organ-specific thresholds, and a pool that still only grows
-
-Two bugs from the first pass of this notebook have since been fixed
-directly in `sugar_model.cpp`, based on the intended design: the nitrogen
-store is meant to be split evenly across the 5 pools (needles/bud/wall/
-height/roots), with each organ compared against its own tissue N-content
-threshold, not a shared placeholder.
-
-1. **Organ-specific thresholds, evenly split** (`sugar_model.cpp:397-405`).
-   Every call used to pass the same hardcoded `"all"` organ (4.0,
-   `// TODO: Average of the biomass`) and the raw, undivided
-   `nitrogen_balance`. Now each organ passes its own name and
-   `nitrogen_balance/5.0` - the same even-split convention the whole-tree
-   branch already used (`sugar_model.cpp:883`) - so needles/bud/wall/
-   height/roots are compared against their own Korhonen 2007 constants
-   (4.9/2.1/4.5/4.5/3.0 mg N g⁻¹, `sugar_model.cpp:119-132`) instead of
-   one shared, uncalibrated number.
-2. **Height capacity is no longer overwritten.** A line directly after
-   the balance update used to set `nitrogen_capacity.height` back to the
-   raw, unclipped `nitrogen_balance` (the bug flagged in Section 2),
-   silently undoing fix 1 for height specifically. That line is removed,
-   so height now goes through the same `nitrogen_storage()` clipping as
-   every other organ.
-
-```{r n-scaling-check}
-n_scaling_check <- data.frame(
-  N = c("Control", "High", "Medium", "Low"),
-  min_needles = c(min(CASSIA_control_organ$Sugar$nitrogen_capacity_needles),
-                  min(CASSIA_N_high_organ$Sugar$nitrogen_capacity_needles),
-                  min(CASSIA_N_medium_organ$Sugar$nitrogen_capacity_needles),
-                  min(CASSIA_N_low_organ$Sugar$nitrogen_capacity_needles)),
-  min_wall    = c(min(CASSIA_control_organ$Sugar$nitrogen_capacity_wall),
-                  min(CASSIA_N_high_organ$Sugar$nitrogen_capacity_wall),
-                  min(CASSIA_N_medium_organ$Sugar$nitrogen_capacity_wall),
-                  min(CASSIA_N_low_organ$Sugar$nitrogen_capacity_wall)),
-  min_height  = c(min(CASSIA_control_organ$Sugar$nitrogen_capacity_height),
-                  min(CASSIA_N_high_organ$Sugar$nitrogen_capacity_height),
-                  min(CASSIA_N_medium_organ$Sugar$nitrogen_capacity_height),
-                  min(CASSIA_N_low_organ$Sugar$nitrogen_capacity_height)),
-  min_roots   = c(min(CASSIA_control_organ$Sugar$nitrogen_capacity_roots),
-                  min(CASSIA_N_high_organ$Sugar$nitrogen_capacity_roots),
-                  min(CASSIA_N_medium_organ$Sugar$nitrogen_capacity_roots),
-                  min(CASSIA_N_low_organ$Sugar$nitrogen_capacity_roots)),
-  final_balance = c(tail(CASSIA_control_organ$Sugar$nitrogen_balance, 1),
-                     tail(CASSIA_N_high_organ$Sugar$nitrogen_balance, 1),
-                     tail(CASSIA_N_medium_organ$Sugar$nitrogen_balance, 1),
-                     tail(CASSIA_N_low_organ$Sugar$nitrogen_balance, 1)),
-  final_height = c(tail(CASSIA_control_organ$Culm_Growth$culm_growth_height, 1),
-                    tail(CASSIA_N_high_organ$Culm_Growth$culm_growth_height, 1),
-                    tail(CASSIA_N_medium_organ$Culm_Growth$culm_growth_height, 1),
-                    tail(CASSIA_N_low_organ$Culm_Growth$culm_growth_height, 1))
-)
-knitr::kable(n_scaling_check, digits = 4)
-```
-
-This is a real change: capacity now genuinely differs by organ and by
-scenario (Low dips to needles ≈ 0.31, wall/height ≈ 0.33, roots ≈ 0.50 -
-bud barely dips at all, since its threshold, `2.1/5 = 0.42` on the raw
-balance, is the easiest of the five to clear). Medium shows a smaller
-version of the same pattern; High and Control never throttle at all.
-
-**But it's still confined to year 1.** Checking when each organ's
-capacity last drops below 1.0: for Low, needles is throttled on and off
-through 1998-09-15 (2.8% of days over the full 25 years), roots through
-1998-06-07 (1.7%) - every single throttled day falls in 1998, the first
-year of the run. `nitrogen_balance` still only ever grows (uptake is
-driven by root/mycorrhizal biomass, not by how full the pool already is
-- Section 2 - so there's still no feedback making it shrink; that fix was
-considered and deliberately deferred, Section 4.5). The organ-specific
-thresholds are higher than the old flat 4.0 (effectively 10.5 to 24.5 on
-the raw balance, `5 ×` each organ's constant), so it takes longer to
-escape them than before the fix - but escape is still what happens, once
-and permanently, partway through year 1. The other 24 years run
-completely unconstrained regardless of starting level.
-
-Net effect on the headline growth variables: Low's final height comes out
-**0.0001 m** *above* Control's (13.5663 m vs 13.5662 m, now with
-`height_diameter_correction = TRUE` - the sign flipped and the gap
-shrank from the pre-correction 0.0004 m, but it's still within noise of
-zero) after 25 years -
-a real, non-zero, nitrogen-driven difference for the first time in this
-notebook - and diameter is unchanged to 6 decimal places even for Low.
-Both fixes are working as intended; there just isn't much growing season
-left in year 1 by the time Low's threshold is crossed, and nothing after
-year 1 is ever nitrogen-limited again.
-
-### 4.3  Height/diameter: a tiny, real effect for Low only
-
-```{r plot-n-organ-heightdiam, echo=FALSE, fig.width = 10, fig.height = 8}
-height_n_long_organ <- rbind(
-  data.frame(dates = dates_1998_2022, value = CASSIA_control_organ$Culm_Growth$culm_growth_height,  N = "Control"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_high_organ$Culm_Growth$culm_growth_height,    N = "High"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_medium_organ$Culm_Growth$culm_growth_height,  N = "Medium"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_low_organ$Culm_Growth$culm_growth_height,     N = "Low")
-)
-height_n_long_organ$N <- factor(height_n_long_organ$N, levels = c("Control", "High", "Medium", "Low"))
-
-diameter_n_long_organ <- rbind(
-  data.frame(dates = dates_1998_2022, value = CASSIA_control_organ$Culm_Growth$culm_growth_diameter,  N = "Control"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_high_organ$Culm_Growth$culm_growth_diameter,   N = "High"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_medium_organ$Culm_Growth$culm_growth_diameter, N = "Medium"),
-  data.frame(dates = dates_1998_2022, value = CASSIA_N_low_organ$Culm_Growth$culm_growth_diameter,    N = "Low")
-)
-diameter_n_long_organ$N <- factor(diameter_n_long_organ$N, levels = c("Control", "High", "Medium", "Low"))
-
-p_n_height_organ <- ggplot() +
-  geom_line(data = height_n_long_organ, aes(x = dates, y = value, colour = N),
-            linewidth = 1.3, alpha = 0.6) +
-  geom_point(data = transform(obs_height, N = "Observed"),
-             aes(x = dates, y = value, colour = "Observed"),
-             shape = 17, size = 3) +
-  scale_colour_manual(name = NULL, values = c(n_cols, Observed = obs_col)) +
-  scale_x_date(date_breaks = "4 years", date_labels = "%Y") +
-  coord_cartesian(ylim = c(12, NA)) +
-  labs(title = "Height - Medium/Low end ~0.1mm above Control/High (noise-level, not a real effect)",
-       x = NULL, y = "Height (m)") +
-  pub_theme
-
-p_n_diameter_organ <- ggplot() +
-  geom_line(data = diameter_n_long_organ, aes(x = dates, y = value, colour = N),
-            linewidth = 1.3, alpha = 0.6) +
-  geom_point(data = transform(obs_diameter, N = "Observed"),
-             aes(x = dates, y = value, colour = "Observed"),
-             shape = 17, size = 3) +
-  scale_colour_manual(name = NULL, values = c(n_cols, Observed = obs_col)) +
-  scale_x_date(date_breaks = "4 years", date_labels = "%Y") +
-  labs(title = "Diameter - identical to 6 decimal places, even for Low",
-       x = NULL, y = "Diameter (m)") +
-  pub_theme
-
-(p_n_height_organ / p_n_diameter_organ) +
-  plot_layout(guides = "collect") &
-  theme(legend.position = "bottom")
-```
-
-### 4.4  Within-year and across-year nitrogen pool dynamics
-
-Section 4.2 found a real but brief effect on growth (year 1 only). This
-section looks at the per-day dynamics behind that - what "within-year
-nitrogen" looks like in the organ-level pathway now that capacity is
-genuinely organ-specific.
-
-```{r n-daily-all}
-n_daily_all <- rbind(
-  extract_n_daily(CASSIA_control_organ,  "Control", dates_1998_2022),
-  extract_n_daily(CASSIA_N_high_organ,   "High",    dates_1998_2022),
-  extract_n_daily(CASSIA_N_medium_organ, "Medium",  dates_1998_2022),
-  extract_n_daily(CASSIA_N_low_organ,    "Low",     dates_1998_2022)
-)
-n_daily_all[, N := factor(N, levels = c("Control", "High", "Medium", "Low"))]
-n_daily_all[, doy  := as.integer(format(dates, "%j"))]
-n_daily_all[, year := as.integer(format(dates, "%Y"))]
-n_daily_all <- n_daily_all[order(N, dates)]
-
-# nitrogen_balance logs as 0 on the very first day of the whole run (a
-# logging-order artifact, not a real model value - log_sugar() runs before
-# the first day's balance update) - drop that one row per scenario so it
-# doesn't distort the derived "consumed" series below.
-n_daily_all <- n_daily_all[!(dates == min(dates))]
-
-# Daily nitrogen consumed by growth isn't logged directly - derive it from
-# the balance update itself (balance_t = balance_t-1 + uptake_t - consumed_t,
-# sugar_model.cpp:589-605), i.e. consumed = uptake - the day's change in balance.
-n_daily_all[, consumed := total_uptake - (nitrogen_balance - shift(nitrogen_balance)), by = N]
-```
-
-```{r plot-n-seasonal, echo=FALSE, fig.width = 12, fig.height = 11}
-n_seasonal_long <- data.table::melt(
-  n_daily_all,
-  id.vars       = c("dates", "N", "doy", "year"),
-  measure.vars  = c("nitrogen_balance", "total_uptake", "consumed", "nitrogen_capacity"),
-  variable.name = "metric", value.name = "value"
-)
-n_seasonal_long[, metric := factor(metric,
-  levels = c("nitrogen_balance", "total_uptake", "consumed", "nitrogen_capacity"),
-  labels = c("Nitrogen balance (pool)", "Total uptake (daily)",
-             "Consumed by growth (daily, derived)", "Nitrogen capacity (needles)"))]
-
-p_n_seasonal <- ggplot(n_seasonal_long, aes(x = doy, y = value)) +
-  geom_line(aes(group = year), colour = "grey65", alpha = 0.35, linewidth = 0.3) +
-  stat_summary(fun = mean, geom = "line", colour = "black", linewidth = 1) +
-  facet_grid(metric ~ N, scales = "free_y") +
-  labs(
-    title = "Within-year nitrogen dynamics, organ-level pathway",
-    subtitle = "Each grey line is one year (1998-2022); black line is the across-year mean by day of year",
-    x = "Day of year", y = NULL
-  ) +
-  pub_theme +
-  theme(strip.text.y = element_text(angle = 0))
-
-p_n_seasonal
-```
-
-Reading this grid: **uptake** and **consumed** show a genuine seasonal
-pulse (near zero in winter, rising through the growing season) because
-both track phenology/biomass - that part of the day-of-year aggregate is
-meaningful. **Capacity** (needles, as one representative organ) is 1.0
-for the overwhelming majority of days - the real throttling found in
-Section 4.2 is genuine but confined to roughly the first 8 months of a
-25-year run, so it's a thin sliver of grey lines near the bottom of that
-panel rather than a visible dip in the black across-year mean; Low's
-other throttled organs (wall/height/roots) show the same pattern.
-**Balance** is the odd one out: it isn't a repeating seasonal variable at
-all, it's a running total that ratchets up every year, so a day-of-year
-average mixes together 25 different (and rising) baseline levels - the
-shape above is dominated by that drift, not by a within-year pattern.
-Control stays flat at 25 throughout (as a constant
-`nitrogen_change = FALSE` input - see Section 2); High/Medium/Low all
-climb. The trend panel below makes that explicit.
-
-```{r plot-n-trend, echo=FALSE, fig.width = 10, fig.height = 4}
-n_annual <- n_daily_all[, .(mean_balance = mean(nitrogen_balance, na.rm = TRUE)), by = .(N, year)]
-
-p_n_trend <- ggplot(n_annual, aes(x = year, y = mean_balance, colour = N)) +
-  geom_line(linewidth = 0.9) +
-  scale_colour_manual(name = NULL, values = n_cols) +
-  labs(
-    title = "Long-run trend: annual mean nitrogen_balance, 1998-2022",
-    subtitle = "What the day-of-year aggregate above hides - Control stays fixed, the other three balloon and converge",
-    x = NULL, y = "Nitrogen balance (pool)"
-  ) +
-  pub_theme
-
-p_n_trend
-```
-
-### 4.5  Demonstrating the mechanism directly: a diagnostic low-nitrogen run
-
-High and Control never throttle at all, and Medium/Low only do so
-briefly in year 1 (Section 4.2). One extra run, starting well below even
-needles' threshold (`5 × 4.9 = 24.5` on the raw balance, Section 4.2),
-shows the capacity gate's full ramp more clearly.
-
-```{r run-n-diagnostic}
-CASSIA_N_stress_organ <- run_nitrogen_organ(1, nitrogen_change = TRUE)
-n_stress_daily <- extract_n_daily(CASSIA_N_stress_organ, "Stress", dates_1998_2022)
-n_stress_daily <- n_stress_daily[dates <= as.Date("1999-12-31")]
-```
-
-```{r plot-n-diagnostic, echo=FALSE, fig.width = 11, fig.height = 4.5}
-p_diag_balance <- ggplot(n_stress_daily, aes(x = dates, y = nitrogen_balance)) +
-  geom_line(colour = "firebrick", linewidth = 0.9) +
-  geom_hline(yintercept = 24.5, linetype = "dashed", colour = "grey40") +
-  annotate("text", x = min(n_stress_daily$dates), y = 24.5, label = "needles threshold = 24.5 (5 x 4.9)",
-           hjust = 0, vjust = -0.6, size = 3, colour = "grey40") +
-  labs(title = "nitrogen_balance", x = NULL, y = "nitrogen_balance") +
-  pub_theme
-
-p_diag_capacity <- ggplot(n_stress_daily, aes(x = dates, y = nitrogen_capacity)) +
-  geom_line(colour = "firebrick", linewidth = 0.9) +
-  labs(title = "Resulting nitrogen_capacity (needles)", x = NULL, y = "capacity (0-1)") +
-  pub_theme
-
-(p_diag_balance | p_diag_capacity) +
-  plot_annotation(
-    title = "Diagnostic: starting at nitrogen_balance = 1 (well below needles' 24.5 threshold)",
-    subtitle = "Capacity starts at 0.04 and ramps up slowly, crossing 1.0 only in mid-November 1998 - then it clears permanently for the rest of the run",
-    theme = theme(plot.title = element_text(face = "bold", size = 13))
-  )
-```
-
-Starting more than an order of magnitude below Low now buys most of a
-full year of real nitrogen limitation (capacity climbs from 0.04 and
-doesn't cross 1.0 until day 317, 1998-11-13 - 3.5% of all days across the
-25-year run) - longer than before the Tier 1 fix, since the organ-specific
-thresholds are higher than the old flat 4.0. But the ending is the same:
-uptake (driven by biomass, not by the balance level itself) is large
-enough that the pool crosses the threshold eventually and then - per
-Section 4.2 - never comes back down; the other 24 years are completely
-unconstrained regardless of how low the starting level was. Organ-
-specific thresholds (this section) changed *how long* nitrogen matters;
-they didn't change *that* it stops mattering after year 1. The natural
-next step is the one considered and deliberately left for later: making
-uptake itself down-regulate as the pool fills, so it can actually shrink
-instead of only ever growing.
-
-### 4.6  Actual growth and sugar/starch: more within-year dynamics
-
-Section 4.4 looked at the nitrogen side (balance/uptake/consumed/
-capacity). The same day-of-year treatment applied to the *carbon* side -
-actual daily growth (not the cumulative `culm_growth_*` totals plotted in
-4.3) and the whole-tree sugar/starch pools - shows what's actually
-driving height and diameter, given Section 4.2's finding that nitrogen
-is only a brief, minor factor (Low, year 1): `height_growth`/
-`diameter_growth` are daily realized increments
-from the `Growth` data frame (`output_functions.cpp:19-23`), and
-`sugar`/`starch` are the whole-tree carbon pools from `Sugar`
-(`output_functions.cpp:35-70`).
-
-```{r growth-sugar-daily}
-extract_growth_sugar_daily <- function(res, N_label, dates) {
-  data.table::data.table(
-    dates           = dates,
-    N               = N_label,
-    height_growth   = res$Growth$height_growth,
-    diameter_growth = res$Growth$diameter_growth,
-    sugar           = res$Sugar$sugar,
-    starch          = res$Sugar$starch
-  )
-}
-
-gs_daily_all <- rbind(
-  extract_growth_sugar_daily(CASSIA_control_organ,  "Control", dates_1998_2022),
-  extract_growth_sugar_daily(CASSIA_N_high_organ,   "High",    dates_1998_2022),
-  extract_growth_sugar_daily(CASSIA_N_medium_organ, "Medium",  dates_1998_2022),
-  extract_growth_sugar_daily(CASSIA_N_low_organ,    "Low",     dates_1998_2022)
-)
-gs_daily_all[, N := factor(N, levels = c("Control", "High", "Medium", "Low"))]
-gs_daily_all[, doy  := as.integer(format(dates, "%j"))]
-gs_daily_all[, year := as.integer(format(dates, "%Y"))]
-```
-
-```{r plot-growth-sugar-seasonal, echo=FALSE, fig.width = 12, fig.height = 11}
-gs_seasonal_long <- data.table::melt(
-  gs_daily_all,
-  id.vars       = c("dates", "N", "doy", "year"),
-  measure.vars  = c("height_growth", "diameter_growth", "sugar", "starch"),
-  variable.name = "metric", value.name = "value"
-)
-gs_seasonal_long[, metric := factor(metric,
-  levels = c("height_growth", "diameter_growth", "sugar", "starch"),
-  labels = c("Height growth (daily, actual)", "Diameter growth (daily, actual)",
-             "Sugar (whole-tree pool)", "Starch (whole-tree pool)"))]
-
-p_gs_seasonal <- ggplot(gs_seasonal_long, aes(x = doy, y = value)) +
-  geom_line(aes(group = year), colour = "grey65", alpha = 0.35, linewidth = 0.3) +
-  stat_summary(fun = mean, geom = "line", colour = "black", linewidth = 1) +
-  facet_grid(metric ~ N, scales = "free_y") +
-  labs(
-    title = "Actual growth and carbon pools, organ-level pathway",
-    subtitle = "Each grey line is one year (1998-2022); black line is the across-year mean by day of year",
-    x = "Day of year", y = NULL
-  ) +
-  pub_theme +
-  theme(strip.text.y = element_text(angle = 0))
-
-p_gs_seasonal
-```
-
-Growth is a clean seasonal pulse (zero through winter dormancy, rising
-and falling with the growing season) - this is the `g`-driven phenology
-from `growth.cpp` (Section 2), gated by carbon via `actual_growth()`.
-Sugar and starch show the expected annual cycle too: sugar builds up
-through the photosynthetic season and starch accumulates as a winter
-reserve, repeating each year rather than drifting the way
-`nitrogen_balance` does - carbon is a genuine annually-cycling pool here
-in a way nitrogen (in this pathway, at these levels) is not. Consistent
-with Section 4.2, the four panels are visually indistinguishable between
-Control/High/Medium/Low within each row at this scale - Low's real but
-~0.4mm-over-25-years effect on height (Section 4.2-4.3) is too small to
-see in a plot built from 25 years of daily values, even though it is
-there in the underlying numbers.
+- **Original**: discrete Low/Medium/High scenarios sweeping
+  `nitrogen_balance`'s seed value directly, comparing against real SMEAR II
+  height/diameter.
+- **2026-12-04, first correction**: found `nitrogen_balance` was
+  incorrectly described as a frozen input in the whole-tree pathway (it
+  isn't - checked directly), and that the capacity-gate explanation
+  predated task #5's units fix (the "Medium/Low genuinely throttle" claim
+  was describing the *old* mechanism; current behaviour: no scenario
+  throttles at all).
+- **2026-12-04, this rewrite**: replaced the `nitrogen_balance`-seed
+  scenarios entirely with the `AvailableN` gradient above, since the seed
+  was shown not to be a useful lever either way - any seed in a realistic
+  range converges to "generous" regardless of uptake rate, which the
+  gradient now demonstrates directly rather than implies.
