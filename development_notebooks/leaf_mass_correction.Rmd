@@ -1060,6 +1060,16 @@ p_needles_leaves_day / p_cones_day / p_twigs_bark_day / p_branch_day / p_roots_d
     subtitle = "Real: karike funnel-trap cumulative totals (points), faceted by year - each facet restarts at 0 on Jan 1. Shaded bands: Portillo-Estrada et al. (2013) literature peak months, per panel. Needles/Cones/Branch litter/Roots all show PRELES/p-hydro/SPP under the same \"CASSIA model\" legend (SPP only where it has driving data, 2015-2016). Roots: model only, no comparable data.",
     theme = theme(plot.title = element_text(face = "bold", size = 14))
   )
+
+# Standalone per-component exports (presentation slides pull these directly,
+# rather than cropping the combined 5-panel patchwork above) - re-exported
+# here each knit so they can never silently drift from the current model code.
+ggsave("../manuscript/figures/pauliina_needle_litter_by_year.png", p_needles_leaves_day,
+       width = 11, height = 6.3, dpi = 150)
+ggsave("../manuscript/figures/pauliina_cone_litter_by_year.png", p_cones_day,
+       width = 11, height = 6.3, dpi = 150)
+ggsave("../manuscript/figures/pauliina_root_litter_by_year.png", p_roots_day,
+       width = 11, height = 6.3, dpi = 150)
 ```
 
 The printed comparison above speaks to the earlier-onset question from this session: CASSIA's needle_litter mechanism *was* hard-gated to exactly `0` before day 212 (`degree = max(0, 1 - fS^2)`, `day > 212`), but the real `karike` data already has a non-trivial background rate before that gate opens (median `r round(median(needle_before212_g_m2_day), 3)` g/m2/day across 2006-2016) - and Portillo-Estrada et al. (2013) independently corroborates this isn't a sampling artifact at this site: their Dec-Feb litterfall minimum (0.078-0.127 g/m2/day, all fractions combined) with needles at ~40+/-17% of that minimum implies a literature-sourced needle winter rate of 0.031-0.051 g/m2/day - the same order of magnitude as the `karike`-derived figure above, from a dataset spanning different (if likely overlapping) years. The autumn **peak** timing was well supported (both this paper's Aug-Oct range and Starr et al.'s day 250-290 bracket the old mechanism's pulse), but the hard pre-212 zero was the part without literature support. **This is exactly what Sect. 5.1's skew-normal mechanism (now live in `actual_growth.cpp`, replacing the day-212 gate entirely) fixes** - its fitted shape already puts ~26-28% of the annual total before day 212, matching this real background rather than a background term bolted on separately.
