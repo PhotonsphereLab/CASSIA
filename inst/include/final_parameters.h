@@ -202,6 +202,19 @@ struct CASSIA_parameters {
   double tau_R;
   double tau_N;
   double sLc_litter;
+
+  // The tree's shared nitrogen_balance pool's initial value (2026-12-04) -
+  // previously a bare `nitrogen_balance = 25` argument on CASSIA_cpp()
+  // itself, the one initial-pool value not living in this table alongside
+  // every other one (starch0/sugar0/etc., sperling_p). Moved here for the
+  // same reason tau_H/tau_R/tau_N/sLc_litter above were (2026-11-09): a
+  // real per-site initial condition belongs in the parameter table, not a
+  // hardcoded one-size-fits-all literal in the R signature - confirmed
+  // (development_notebooks/nitrogen_scenarios.Rmd) that sweeping this value
+  // doesn't meaningfully test anything on its own anyway, since
+  // nitrogen_uptake() (orchimic/TASKS.md task #1) swamps any starting
+  // value within about a year regardless of where it began.
+  double nitrogen_balance0;
   // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
   // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
   // mass (the literature's own units); see data-raw/building_data.R.

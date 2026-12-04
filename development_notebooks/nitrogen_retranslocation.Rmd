@@ -74,7 +74,7 @@ run_with_retrans <- function(retrans_needles_val, retrans_roots_val, retrans_myc
     common                     = common_p, ratios = ratios_p,
     sperling                   = parameters_2015$sperling_test,
     needle_mass_in             = 0, Throughfall = parameters_2015$Throughfall,
-    photosynthesis_as_input    = FALSE, nitrogen_balance = 25, nitrogen_change = TRUE,
+    photosynthesis_as_input    = FALSE, nitrogen_change = TRUE,
     preles                     = TRUE, fAPAR_Tian = TRUE, organ_level_sugar = FALSE,
     needle_mass_grows          = TRUE, height_diameter_correction = TRUE,
     leaf_mass_correction       = TRUE, root_turnover = TRUE,

@@ -126,9 +126,18 @@ Two mechanisms exist in the C++ for nitrogen to constrain growth, and only
 one of them runs in this notebook.
 
 **What this notebook actually exercises** (`organ_level_sugar = FALSE`):
-a per-day capacity gate. `nitrogen_balance` is a *fixed input* for the
-whole run - nothing in this pathway ever changes it. Each day,
-`nitrogen_storage()` (`sugar_model.cpp:101-120`) compares the organ's
+a per-day capacity gate. **Correction (2026-12-04)**: `nitrogen_balance`
+is *not* a fixed input here - checked directly (`sugar_model.cpp`'s
+`nitrogen_balance` update, the same lines Section 4 below describes, run
+whenever `nitrogen_change = TRUE` regardless of `organ_level_sugar`;
+confirmed empirically, this exact Section's own setup, `nitrogen_balance`
+climbs from a seed of 25/12.5/7.5 to 66.0/53.5/48.5 by the end of a 25-year
+run). `organ_level_sugar` does not gate this update at all - the "genuine
+feedback loop" framing below (contrasting this pathway against Section 4's)
+is wrong on this specific point; both pathways update `nitrogen_balance`
+identically. What the capacity gate itself does each day is unaffected by
+this correction: `nitrogen_storage()` (`sugar_model.cpp:101-120`) compares
+the organ's
 *available* nitrogen (its share of `nitrogen_balance`) against the
 *required* nitrogen for today's actual growth (`theta_N_all` times the
 kg-C growth being attempted, both genuinely kg N - the pre-2026-12-03
@@ -242,18 +251,27 @@ Control uses `nitrogen_change = FALSE` and the three levels use `TRUE`.
 ```{r run-nitrogen}
 run_nitrogen <- function(nitrogen_balance, nitrogen_change = FALSE,
                          nitrogen_contrast = FALSE) {
+  # nitrogen_balance0 (its initial value) moved into the parameter table
+  # 2026-12-04 - no longer a CASSIA_cpp() argument, see
+  # orchimic/TASKS.md task #1/data-raw/building_data.R row 99. Override it
+  # here the same way any other parameter is overridden. (This also means
+  # what this function sweeps is only ever an initial condition, not an
+  # equilibrium nitrogen supply - see Section 2/this document's own
+  # conclusion that nitrogen_uptake() swamps any starting value within
+  # about a year regardless of where it began.)
+  parameters_n <- parameters_2015$parameters_test
+  parameters_n["nitrogen_balance0", "Hyde"] <- nitrogen_balance
   CASSIA_cpp(
     weather                    = weather_1998_2022,
     site                       = "Hyde",
     pPREL                      = c(parameters_2015$pPREL, parameters_2015$N_parameters),
-    parameters                 = parameters_2015$parameters_test,
+    parameters                 = parameters_n,
     common                     = common_p,
     ratios                     = ratios_p,
     sperling                   = parameters_2015$sperling_test,
     needle_mass_in             = 0,
     Throughfall                = parameters_2015$Throughfall,
     photosynthesis_as_input    = FALSE,
-    nitrogen_balance           = nitrogen_balance,
     nitrogen_change            = nitrogen_change,
     nitrogen_contrast          = nitrogen_contrast,
     preles                     = TRUE,
@@ -365,19 +383,34 @@ row_diameter <- (p_n_diameter | p_n_diameter_final) + plot_layout(widths = c(2, 
   theme(legend.position = "bottom")
 ```
 
-**Why High ≈ Control but Medium/Low differ.** `nitrogen_storage()`
-(`sugar_model.cpp`) compares `nitrogen_balance/5` against a fixed organ
-capacity of 4.0: High (25/5 = 5.0) clears that capacity and is capped at
-1.0 - i.e. unconstrained, same as Control. Medium (12.5/5 = 2.5 → 0.625)
-and Low (7.5/5 = 1.5 → 0.375) fall under it, so they genuinely throttle
-growth via `actual_growth()`'s `std::min(sugar_storage, nitrogen_capacity)`
-gate. `nitrogen_balance` itself is never updated in this (non-organ-level)
-pathway - it's a fixed input for the whole run, not a depleting pool -
-so each scenario applies one constant daily multiplier throughout.
-See `manuscript/paper_plan.Rmd` (Working notes, "Nitrogen limitation
-outside the sugar model") for the earlier, less complete account of this
-and a proposal for extending it. Section 4 below carries out that
-extension - same nitrogen levels, organ-level pathway.
+**Correction (2026-12-04), replacing both claims this paragraph used to
+make.** Two things here were stale, left from before task #5's units fix
+and from never having directly checked whether `nitrogen_balance` updates
+in this pathway:
+
+1. **High/Medium/Low don't actually differ at all** - confirmed directly
+   (final height/diameter identical to 4+ decimal places across
+   Control/High/Medium/Low on a fresh run). `nitrogen_storage()` no longer
+   compares `nitrogen_balance/5` against a bare constant (4.0) - task #5
+   fixed that dimensionally-meaningless comparison, so it now compares
+   genuine required-N against available-N (both kg N), and required N is
+   tiny enough (Section 2) that `nitrogen_capacity` sits at 1.0 for all
+   four scenarios, all 25 years. The "Medium/Low genuinely throttle"
+   description above was the *pre-fix* mechanism's behaviour, not the
+   current one.
+2. **`nitrogen_balance` is not a fixed input even here** - see Section 2's
+   own correction above. It climbs from its seed value throughout the run
+   in exactly the same way Section 4 describes, regardless of
+   `organ_level_sugar`. Since it never meaningfully drains either (task #1:
+   `nitrogen_uptake()`'s magnitude swamps realistic N costs), any seed
+   value converges toward "generous" within about a year - which is the
+   real reason Control/High/Medium/Low don't diverge, not a frozen input
+   applying a constant throttle.
+
+So Section 4 below isn't "the genuine feedback loop this pathway lacks" -
+both pathways have it. What Section 4 actually adds is tracking organ-level
+nitrogen costs individually rather than one whole-tree total - see its own
+text for what that does and doesn't change.
 
 ---
 
@@ -397,18 +430,30 @@ actually look like.
 ```{r run-nitrogen-organ}
 run_nitrogen_organ <- function(nitrogen_balance, nitrogen_change = FALSE,
                                nitrogen_contrast = FALSE) {
+  # nitrogen_balance0 (its initial value) moved into the parameter table
+  # 2026-12-04 - no longer a CASSIA_cpp() argument, see
+  # orchimic/TASKS.md task #1/data-raw/building_data.R row 99. NOTE: this
+  # is only ever an initial condition, not an ongoing constraint, in this
+  # pathway either - Section 2's correction above found nitrogen_balance
+  # climbs from its seed regardless of organ_level_sugar, and task #1
+  # found it never meaningfully drains (nitrogen_uptake()'s magnitude
+  # swamps realistic N costs), so sweeping it here still may not reproduce
+  # whatever differentiated Low/Medium/High behaviour was originally
+  # expected - that's a nitrogen_uptake() problem, not something this
+  # pathway was missing that the non-organ-level one has.
+  parameters_n <- parameters_2015$parameters_test
+  parameters_n["nitrogen_balance0", "Hyde"] <- nitrogen_balance
   CASSIA_cpp(
     weather                    = weather_1998_2022,
     site                       = "Hyde",
     pPREL                      = c(parameters_2015$pPREL, parameters_2015$N_parameters),
-    parameters                 = parameters_2015$parameters_test,
+    parameters                 = parameters_n,
     common                     = common_p,
     ratios                     = ratios_p,
     sperling                   = parameters_2015$sperling_test,
     needle_mass_in             = 0,
     Throughfall                = parameters_2015$Throughfall,
     photosynthesis_as_input    = FALSE,
-    nitrogen_balance           = nitrogen_balance,
     nitrogen_change            = nitrogen_change,
     nitrogen_contrast          = nitrogen_contrast,
     preles                     = TRUE,

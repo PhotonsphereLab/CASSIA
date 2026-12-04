@@ -154,8 +154,6 @@ static void cassia_init(CassiaRun& run,
                          bool nitrogen_change,
                          bool nitrogen_contrast,
 
-                         double nitrogen_balance,
-
                          Rcpp::List settings) {
   /*
    * Read into structures
@@ -346,7 +344,7 @@ static void cassia_init(CassiaRun& run,
   run.surplus_c = surplus_c;
   run.nitrogen_change = nitrogen_change;
   run.nitrogen_contrast = nitrogen_contrast;
-  run.nitrogen_balance = nitrogen_balance;
+  run.nitrogen_balance = parameters.nitrogen_balance0;
   run.parSite = std::move(parSite);
   run.parGPP = std::move(parGPP);
   run.parET = std::move(parET);
@@ -965,13 +963,11 @@ Rcpp::List CASSIA_yearly(int start_year,
                          bool nitrogen_change,
                          bool nitrogen_contrast,
 
-                         double nitrogen_balance,
-
                          Rcpp::List settings) {
   CassiaRun run;
   cassia_init(run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
               pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
-              surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, settings);
+              surplus_c, nitrogen_change, nitrogen_contrast, settings);
   while (!cassia_done(run)) {
     cassia_step(run);
   }
@@ -1001,12 +997,11 @@ SEXP cassia_init_cpp(int start_year,
                      bool surplus_c,
                      bool nitrogen_change,
                      bool nitrogen_contrast,
-                     double nitrogen_balance,
                      Rcpp::List settings) {
   Rcpp::XPtr<CassiaRun> run(new CassiaRun(), true);
   cassia_init(*run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
               pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
-              surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, settings);
+              surplus_c, nitrogen_change, nitrogen_contrast, settings);
   return run;
 }
 

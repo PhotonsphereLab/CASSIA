@@ -664,10 +664,21 @@ didn't work.
   0.012 at 50 days, 0.35 at 1 year, 0.65 at 1.7 years (= `root_lifetime`),
   0.94 at 2.5 years, 1.13 at 3 years - somewhere around 2.5-3 years lands in
   Wallander's observed range, distinctly slower than ERM but not as slow as
-  mantle. Logged as an open fitting question in
-  `manuscript/paper_plan.Rmd`'s Working Notes rather than decided here -
-  picking a value needs a real fit against the ratio target (or some other
-  independent constraint), not another hand-picked number.
+  mantle. Logged as an open fitting question in `orchimic/TASKS.md` task
+  #12 rather than decided here - picking a value needs a real fit against
+  the ratio target (or some other independent constraint), not another
+  hand-picked number.
+- **Litter's calendar window (Section 1) doesn't match the growth window
+  built in Section 5, for mycorrhiza specifically.** Litter only fires day
+  121-303 (1 May-30 Oct, `actual_growth.cpp`, shared with root's own
+  window); growth fires day 170-350 (mid-June-mid-Dec, `growth.cpp`'s
+  `f_M(t)`). So days 304-350 mycorrhiza can still be growing with litter
+  already switched off for the year, and days 121-169 litter could fire
+  (if there were standing pool built up early) before growth has started.
+  Root's own litter and growth windows happen to overlap more sensibly
+  (121-303 vs. 149-319) since root's growth window was never changed this
+  session - mycorrhiza's was (Section 5), without revisiting litter's
+  timing to match. Not fixed here.
 - `needle_mass_grows = TRUE` (a genuinely growing stand, Section 8) is only
   verified stable under `leaf_mass_correction.Rmd`'s own recalibrated
   parameters. Whether it's stable with CASSIA's plain default parameters was

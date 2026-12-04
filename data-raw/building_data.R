@@ -379,6 +379,21 @@ parameters_p[97,] <- parameters_p[8,] # sMc
 # of the credit-collapse edge (~3.5+).
 parameters_p[98,] <- c(2, 2, 2) # LM0
 
+# Row 99 (2026-12-04): nitrogen_balance0 - the tree's shared nitrogen_balance
+# pool's initial value, moved here from being a bare `nitrogen_balance = 25`
+# argument on CASSIA_cpp() itself (R/CASSIA_cpp.R) - every other initial-pool
+# value already lives in this table or sperling_p (starch0/sugar0/etc.), this
+# was the one exception. Same value (25) applied to all sites, matching the
+# single literal default this replaces - no real per-site data exists for
+# this either, same convention as several rows above. Confirmed
+# (development_notebooks/nitrogen_scenarios.Rmd) that sweeping this value
+# alone doesn't meaningfully test anything - nitrogen_uptake() (orchimic/
+# TASKS.md task #1) swamps any starting value within about a year regardless
+# of where it began - so this is an initial condition, not a useful scenario
+# knob; override it the same way as any other parameter (copy parameters_p,
+# set parameters_updated["nitrogen_balance0", site] <- x) if needed.
+parameters_p[99,] <- c(25, 25, 25) # nitrogen_balance0
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -392,7 +407,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
-"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0")
+"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

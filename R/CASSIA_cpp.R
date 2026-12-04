@@ -363,8 +363,6 @@
 #' @param Throughfall Numeric. Throughfall fraction. Default \code{1}.
 #' @param trenching_year Integer or \code{NA}. Year to apply trenching
 #'   (mycorrhiza cut-off). Default \code{NA}.
-#' @param nitrogen_balance Numeric. Baseline nitrogen balance value.
-#'   Default \code{25}.
 #' @param nitrogen_change Logical. Enable nitrogen addition/change treatment.
 #'   Default \code{FALSE}.
 #' @param nitrogen_contrast Logical. Enable nitrogen contrast treatment.
@@ -559,7 +557,6 @@ CASSIA_cpp <- function(
     Throughfall = 1,
     trenching_year = NA,
 
-    nitrogen_balance = 25,
     nitrogen_change = FALSE,
     nitrogen_contrast = FALSE,
     surplus_c = FALSE,
@@ -699,7 +696,7 @@ CASSIA_cpp <- function(
     ptr <- cassia_init_cpp(start_year, end_year, weather, GPP_ref_in,
                            pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
                            needle_mass_in,
-                           Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
+                           Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                            updated_settings)
     return(structure(list(ptr = ptr, dates = as.Date(weather$dates)), class = "cassia_run"))
   }
@@ -708,19 +705,19 @@ CASSIA_cpp <- function(
     out <- CASSIA_soil(start_year, end_year, weather, GPP_ref_in,
                        pPREL, t(parameters), common, t(ratios), t(sperling), parameters_R_in, # site,
                        needle_mass_in,
-                       Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, trenching_year,
+                       Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, trenching_year,
                        updated_settings)
   } else if (ecoevolutionary) {
     out <- CASSIA_eeo(start_year, end_year, weather, GPP_ref_in,
                       pPREL, t(parameters), common, t(ratios), t(sperling), parameters_R_in, phydro_param, # site,
                       needle_mass_in,
-                      Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, trenching_year,
+                      Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, trenching_year,
                       updated_settings)
   } else {
     out <- CASSIA_yearly(start_year, end_year, weather, GPP_ref_in,
                          pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
                          needle_mass_in,
-                         Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
+                         Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                          updated_settings)
   }
 
