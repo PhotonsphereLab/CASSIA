@@ -122,10 +122,24 @@ void actual_growth(int day,
    * account, tree_state.mycorrhiza_nitrogen_balance - see sugar_model.cpp)
    * applies on top, same as every other organ.
    */
+  // Carbon-balance release (2026-12-04): the labile reserve itself is the
+  // day's supply, not rate-limited by mycorrhiza_turnover_years - that
+  // parameter is the STRUCTURAL litter/death rate of the standing biomass
+  // pool (below, the root_turnover block), a different physical quantity
+  // from how fast a non-structural carbon reserve can be drawn down into
+  // growth. Reusing it here (as a "myco_daily_release_rate" throttle,
+  // 2026-12-03 - 2026-12-04) coupled the two: with turnover_years at
+  // Meyer et al. (2010)'s fast ERM reading (50 days), the resulting
+  // ~2%/day release cap made growth.myco-credited carbon pile up in the
+  // reserve unconverted regardless of its value (confirmed empirically -
+  // sweeping growth.myco from 0.3 to 12.4 left realized growth completely
+  // unchanged, only mycorrhiza_carbon_balance grew). Every other organ's
+  // own potential-then-actual pattern (growth.cpp sets a potential;
+  // this file caps it by storage/nitrogen) has no such extra rate-limiting
+  // step either - this now matches that.
   double myco_potential = tree_state.ecto;
-  double myco_daily_release_rate = 1.0 / (parameters.mycorrhiza_turnover_years * 365.25);
   tree_state.mycorrhiza_carbon_balance = std::max(0.0, tree_state.mycorrhiza_carbon_balance + myco_allocation_today);
-  double myco_supply = tree_state.mycorrhiza_carbon_balance * myco_daily_release_rate;
+  double myco_supply = tree_state.mycorrhiza_carbon_balance;
   tree_state.ecto = std::min(myco_potential, myco_supply) * nitrogen_capacity.ecto;
   tree_state.mycorrhiza_carbon_balance -= tree_state.ecto;
 

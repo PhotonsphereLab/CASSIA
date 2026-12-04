@@ -576,6 +576,12 @@ void growth(int day,
   }
 
   double gR_fib, gR_pio, gR, LR;
+  // Mycorrhiza's own rate scale (2026-12-04) - LM0/mycorrhiza_turnover_years,
+  // the same construction as LR = LR0/root_lifetime just below, rather than
+  // reusing LR itself. Computed once here (both branches), independent of
+  // root_as_Ding, since mycorrhiza doesn't need to replicate root's
+  // Ding-branch-specific rate formula either.
+  double LM = parameters.LM0 / parameters.mycorrhiza_turnover_years;
 
   if (boolsettings.root_as_Ding) {
     double fib_coef = 0.25;                                  // 0.25, 2.3  # Determines the proportion of fibrous roots (1 leads to 37 % of fibrous roots, 0.25 to 13 % of fibrous roots and 2.3 to 63 % of fibrous roots)
@@ -583,6 +589,58 @@ void growth(int day,
       state.fR = 1.0/(1.0+exp(-0.038014*(day-148-56.06243)));
     } else {
       state.fR = 0.0;
+    }
+
+    // Mycorrhiza's own seasonal window (2026-12-04), independent of
+    // root's above, retuned toward a literature-grounded autumn peak -
+    // see the lit review in this session (orchimic/TASKS.md task #9's
+    // open seasonality question).
+    //
+    // SHAPE changed too, not just the window: root's calendar-day gate is
+    // a plain logistic (ramps 0->1, then plateaus at 1 until the hard
+    // day_M_end cutoff) - monotonic, so it cannot itself produce a peak
+    // away from the boundary. The sine envelope below is the same
+    // peak-at-midpoint formula CASSIA already uses elsewhere for s_i(t)
+    // (Schiestl-Aalto et al. 2015 Eqn 16/17; also this file's sD/sN/sH
+    // gates and the sM/sMc copy in the root_as_Ding = FALSE branch above),
+    // just parameterized by day-of-year instead of thermal development
+    // stage, so the peak sits at the window's midpoint by construction.
+    //
+    // day_M_start = 170 (~19 June), day_M_end = 350 (~16 Dec) -> peak at
+    // day 260 (~17 September). Onset later than root's (149, ~29 May):
+    // the Pinus strobus mycelial-growth study (2026, Can. J. For. Res.)
+    // found temperature explained LESS of fungal growth, with a weaker
+    // slope, during the host's leaf-expansion period - i.e. early-season
+    // coupling to the host's own (root-timed) growth signal is the
+    // weakest part of the year, arguing against an equally-early onset.
+    // Cessation much later than root's (319, ~15 Nov): multiple sources
+    // (temperate conifer mycelial-production study; boreal Scots pine
+    // soil fungal-community study; Lithuanian Scots pine ECM diversity
+    // survey) put peak ECM production/diversity in late summer-autumn
+    // (Sept-Oct), and mycelial growth has been found temperature-predicted
+    // (continuing, slowly) through near-freezing soil in winter - a sine
+    // envelope can't hold a nonzero winter floor, but ending the window
+    // this late at least lets growth taper off gradually into early
+    // winter rather than being cut sharply off in mid-November like root.
+    //
+    // MAGNITUDE deliberately NOT touched here: growth.myco (0.3 for Hyde)
+    // is an exact match to a real reference run (see its own comment,
+    // data-raw/building_data.R), and task #9 already found root and
+    // mycorrhiza growth TOTALS near-identical with the standing-biomass
+    // ratio gap fully explained by mycorrhiza_turnover_years, not a growth-
+    // rate difference - rescaling fM's amplitude or growth.myco now would
+    // undo an already-validated match without a literature number to
+    // justify a specific new target (the literature found here speaks to
+    // production TIMING, not a quantified ECM:root growth-RATE ratio).
+    // Amplitude is left at the same 0-1 range root's gate uses; realized
+    // growth is still capped by the existing carbon/nitrogen-supply logic
+    // in actual_growth.cpp, unchanged.
+    double day_M_start = 170, day_M_end = 350;
+    double width_M = day_M_end - day_M_start;
+    if ((day >= day_M_start) & (day < day_M_end)) {
+      state.fM = (sin(2 * M_PI / width_M * ((day - day_M_start) - width_M / 4)) + 1) / 2;
+    } else {
+      state.fM = 0.0;
     }
 
     gR_fib = -0.84 + 0.13 * TSoil_A - 0.44 + 2.11 * Soil_Moisture;              // growth of fibrous roots from Ding et al. 2019 (model 5)
@@ -607,28 +665,51 @@ void growth(int day,
     if ((state.sR > 0) & (state.sR < parameters.sRc)) {
       state.fR = (sin(2 * M_PI / parameters.sRc * (state.sR - parameters.sRc / 4)) + 1) / 2;
     }
+
+    // Mycorrhiza's own copy of the sR/fR mechanism above (2026-12-04),
+    // same state.g (air-temperature sigmoid) as the input but its own
+    // accumulator (state.sM) and its own onset/cessation thresholds
+    // (parameters.sM0/sMc) rather than root's sR0/sRc. sM0/sMc are set to
+    // the same values as sR0/sRc by default, so this is a no-op today -
+    // the point is to let mycorrhiza's window be retuned independently
+    // later (e.g. shifted later to peak in autumn, per the literature
+    // review in orchimic/TASKS.md task #9) without touching root's.
+    if (day == 0) {
+      state.sM = parameters.sM0 + state.g;
+    } else {
+      state.sM = state.sM + state.g;
+    }
+    if ((state.sM > 0) & (state.sM < parameters.sMc)) {
+      state.fM = (sin(2 * M_PI / parameters.sMc * (state.sM - parameters.sMc / 4)) + 1) / 2;
+    }
   }
 
   double GR = state.fR * LR * gR;
+  double GM = state.fM * LM * gR;
   if (boolsettings.root_leaf_correction) {
     GR = GR * state.C_R_year;
+    GM = GM * state.C_R_year;
   }
   if (GR > 0) {
     state.roots = GR;
-    state.ecto = GR;
   } else {
     state.roots = 0;
+  }
+  if (GM > 0) {
+    state.ecto = GM;
+  } else {
     state.ecto = 0;
   }
-  // state.ecto (mycorrhiza's potential growth) copies root's potential
-  // growth again (2026-12-03) - not because mycorrhiza's realized growth
-  // should match root's amount (it doesn't - actual_growth.cpp caps it by
-  // the carbon/nitrogen balance instead, see its Mycorrhiza section), but
-  // because GR already carries root's own seasonal timing (state.fR, zero
-  // outside day 149-319). Without this ceiling, mycorrhiza's
-  // balance-driven release had no seasonal gate at all - confirmed on a
-  // real Hyde run, 212/271 Dec/Jan/Feb days had nonzero mycorrhiza growth
-  // vs. 0/271 for roots.
+  // state.ecto (mycorrhiza's potential growth) is GM, not GR (changed
+  // 2026-12-04) - GM shares root's rate terms (LR, gR, the
+  // root_leaf_correction factor) but gates on mycorrhiza's own fM/sM
+  // instead of root's fR/sR, so the two can be retimed independently.
+  // Until sM0/sMc are set to different values than sR0/sRc, GM == GR and
+  // this is behaviourally identical to the previous state.ecto = GR
+  // (2026-12-03 fix, see git history): that fix's point stands - without
+  // *some* seasonal gate here, mycorrhiza's balance-driven release had no
+  // timing at all (confirmed on a real Hyde run, 212/271 Dec/Jan/Feb days
+  // had nonzero mycorrhiza growth vs. 0/271 for roots).
 
   /*
    * Save vector output

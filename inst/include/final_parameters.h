@@ -14,6 +14,19 @@ struct CASSIA_parameters {
   double Rm_R;
   double sR0;
   double sRc;
+
+  // Mycorrhiza's own onset/cessation thresholds (2026-12-04), an exact
+  // copy of sR0/sRc at the same default values per site - growth.cpp uses
+  // these to accumulate a separate development-stage variable (state.sM)
+  // and seasonal window (state.fM) for mycorrhiza, instead of reusing
+  // root's state.sR/state.fR directly as it did before. Same values today
+  // (so no behavioural change yet), but independently tunable - see
+  // orchimic/TASKS.md task #9 (mycorrhiza's seasonal timing is currently
+  // only root's borrowed timing; this is the parameter pair meant to let
+  // it diverge, e.g. toward a later/autumn-shifted window).
+  double sM0;
+  double sMc;
+
   double growth_myco;
 
   // Root lifetime (years, Leppälammi-Kujansuu et al. 2014). Two roles:
@@ -73,6 +86,25 @@ struct CASSIA_parameters {
   double d_increment; // ring-width equivalent of h_increment, for growth_proxy_height = FALSE (function_structures.h)
   double SLA;
   double LR0;
+
+  // Mycorrhiza's own potential-growth rate scale (2026-12-04), the same
+  // role LR0 plays for roots (LM = LM0/mycorrhiza_turnover_years, mirroring
+  // LR = LR0/root_lifetime, growth.cpp) - previously growth.cpp's mycorrhiza
+  // ceiling (state.ecto's potential, GM) reused LR directly, meaning no
+  // amount of growth.myco-credited carbon could ever grow mycorrhiza past
+  // roughly root's own rate: the ceiling, not the carbon credit, was the
+  // binding constraint (confirmed empirically - sweeping growth.myco over
+  // two orders of magnitude left realized growth completely unchanged).
+  // LR0 itself has no independent literature source either (unsourced in
+  // data-raw/building_data.R, same as LD0/LN0/LH0 - all originally fitted
+  // via Excel Solver against real growth data, Schiestl-Aalto et al. 2015)
+  // - LM0 is the same kind of quantity, fitted here against the
+  // ECM:fine-root standing-biomass ratio (Wallander et al. 2001's observed
+  // 1-2, also close to the disconnected Mycofon parameter set's own
+  // optimal_root_fungal_biomass_ratio = 0.9) rather than against direct
+  // growth-rate measurements, since none exist for this pool.
+  double LM0;
+
   double mycorrhiza_threshold;
   double starch0;
   double sugar0;

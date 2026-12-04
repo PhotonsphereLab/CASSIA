@@ -84,6 +84,8 @@ struct growth_state {
   double fD = 0.0;
   double sR = 0.0;
   double fR = 0.0;
+  double sM = 0.0;
+  double fM = 0.0;
   double n_rows = 0.0;
   double GH = 0.0;
   double GN = 0.0;

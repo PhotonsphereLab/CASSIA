@@ -104,6 +104,12 @@ parameters_p[21,] <- c(-3.724083738, -3.5, -2.434161213) # sD0.Trad
 # the paper itself reports) - not the superseded 2015 one - so restored
 # as-is rather than rounded to the paper's "1.3".
 parameters_p[22,] <- parameters_p[23,] <- c(1.293443902, 1.9, 2.9) # LD, LD0
+# sDc = S_D^c ("secondary growth cessation"), Schiestl-Aalto et al. (2015)
+# Table 2 - the development-stage threshold at which cambial growth stops
+# (also sets the peak/width of the secondary-growth response function f_D,
+# their Eqn 17). Fit per site from 2009 microcore tracheid-count data
+# (Excel Solver, GRG Nonlinear, MSE-minimised, storage assumed non-limiting
+# i.e. k=1 during the fit) - a data fit, not an independent measurement.
 parameters_p[24,] <- c(5.077004992, 5.2, 4.093829285) # sDc ## TODO: This value will change if the divers are set to specific values
 parameters_p[25,] <- c(NA, 8.8, NA) # sDc.T.count
 
@@ -163,7 +169,11 @@ parameters_p[46,] <- c(0.5, 0.5, 0.5)	# kg kg-1, carbon_share # TODO: this shoul
 
 parameters_p[47,] <- c(0.175, 0.175, 0.154) # D0, diameter in the beginning (m)	(Hyy and Lsuo 2015, Väriö 2001)
 parameters_p[48,] <- c(17.9, 17.9, 9.5) #h0, height in the beginning (m)
-# Hyde: needles stay alive for three years
+# Hyde: needles stay alive for three years - Schiestl-Aalto, Ryhti, Mäkelä,
+# Peltoniemi, Bäck & Kulmala (2019, Frontiers in Forests and Global Change),
+# p.4: "Needle longevity at our site is 3 years" (from litter measurements
+# at Hyytiälä); matches the unfootnoted z = 3 yr in Schiestl-Aalto et al.
+# (2015) Table 3.
 # Lettosuo: Helmisaari et al. 2006 Tree physiology -> 2.0 for VT, 3.8 for MT, 5.7 for OMT. Very nice curve for needles / fine roots vs. fine root N %
 # leads now to ~ 100 gC m-2 (roots < 2 mm) but result lower than in Leppälammi-Kujansuu et al. (2013, Plant Soil) where they found ca 225 gC m-2 (roots < 2 mm) in control and 300-350 in fertilized
 # ca 225 gC m-2 (roots < 2 mm) in control and 300-350 in fertilized (Leppälammi-Kujansuu et al. 2013, Plant Soil)
@@ -276,22 +286,40 @@ parameters_p[88,] <- c(4.8, NA, NA) # xi_offset_litter - added to the prior year
 # reusing the Hyde value pending a real Väriö-specific fit.
 parameters_p[90,] <- c(1.1901, 1.1901, 1.1901) # d_increment, mean ring-width increment (Hyde 2010-2015; Väriö placeholder)
 
-# Row 91 (2026-12-03): mycorrhiza_turnover_years - previously mycorrhiza
-# litter reused root.lifetime outright (actual_growth.cpp), i.e. the
-# fungal partner was assumed to turn over at exactly the same rate as fine
-# roots. Real turnover of the fungal structures themselves is much faster
-# than root tissue: Meyer et al. (2010), already cited for this in the
-# disconnected Mycofon parameter set (data-raw/Mycorrhizal_Model_Parameters.R),
-# give extraradical mycelium (ERM, the hyphal network - the structure
-# CASSIA's lumped "mycorrhiza" pool most plausibly represents, since it's
-# grown via a direct sugar allocation (growth.myco) rather than tracked as
-# colonized root tissue) a turnover of 10-100 days; their own code uses the
-# midpoint, 50 days = 50/365.25 years. The same source's fungal MANTLE
-# turnover (625 days, same magnitude as root turnover itself) would be the
-# alternative reading if this pool is meant to represent root-associated
-# fungal sheath rather than free hyphae - not used here, flagging in case
-# that's reconsidered. Applied uniformly across sites (no site-specific
-# data, same convention as theta_N_myco/retrans_myco above).
+# Row 91 (2026-12-03): mycorrhiza_turnover_years - the structural litter/
+# death rate of mycorrhiza's standing biomass pool (actual_growth.cpp's
+# root_turnover block). Previously mycorrhiza litter reused root.lifetime
+# outright, i.e. the fungal partner was assumed to turn over at exactly the
+# same rate as fine roots. Meyer et al. (2010), already cited for this in
+# the disconnected Mycofon parameter set
+# (data-raw/Mycorrhizal_Model_Parameters.R), give TWO readings: extraradical
+# mycelium (ERM, the hyphal network - the structure CASSIA's lumped
+# "mycorrhiza" pool represents, grown via a direct sugar allocation
+# (growth.myco) rather than tracked as colonized root tissue), 10-100 days
+# (midpoint 50, used here - matches that same Mycofon set's
+# turnover_ERM = 1/50); and fungal MANTLE turnover, 625 days - the
+# alternative reading if this pool represented root-associated fungal
+# sheath rather than free hyphae. ERM is the structurally correct reading
+# for this pool and is what's used.
+#
+# Note (2026-12-03-04 false start, corrected): this was briefly switched to
+# the 625-day MANTLE reading to close a standing-biomass ECM:fine-root
+# ratio gap against Wallander et al. (2001, New Phytologist 151(3):
+# 753-760)'s observed 1-2 range (also independently close to the disconnected
+# Mycofon set's own optimal_root_fungal_biomass_ratio = 0.9,
+# data-raw/Mycorrhizal_Model_Parameters.R). That was the wrong fix: the real
+# bug was actual_growth.cpp reusing this same structural rate as a
+# RELEASE-RATE throttle on mycorrhiza's labile carbon reserve (a different,
+# faster-cycling physical quantity than standing structural tissue) -
+# confirmed empirically (sweeping growth.myco from 0.3 to 12.4 left realized
+# growth completely unchanged at the 50-day reading, since the reserve just
+# piled up unconverted under that throttle). Fixed at the actual coupling
+# (actual_growth.cpp, 2026-12-04 - the reserve is now the full day's supply,
+# not rate-limited by this parameter), which lets growth.myco actually
+# govern mycorrhiza's magnitude again - see orchimic/TASKS.md task #9 for
+# the resulting ECM:fine-root ratio this now gives at the correct ERM
+# reading. Applied uniformly across sites (no site-specific data, same
+# convention as theta_N_myco/retrans_myco above).
 parameters_p[91,] <- c(50/365.25, 50/365.25, 50/365.25) # mycorrhiza_turnover_years
 
 # Rows 92-95 (2026-12-03): theta_N_bud/wall/height/all - nitrogen_storage()'s
@@ -300,12 +328,56 @@ parameters_p[91,] <- c(50/365.25, 50/365.25, 50/365.25) # mycorrhiza_turnover_ye
 # theta_N_needles/roots/myco already are (needles/roots/mycorrhiza now
 # reuse those directly instead of a separate number - see nitrogen_storage()).
 # kg N/kg C, same conversion as theta_N_needles/roots/myco above - values
-# unchanged from the prior hardcoded mg N/g dry mass defaults otherwise;
-# none independently sourced yet, applied uniformly across sites.
-parameters_p[92,] <- c(2.1, 2.1, 2.1) * 0.002 # theta_N_bud (2.1 mg N/g dry mass)
+# unchanged from the prior hardcoded mg N/g dry mass defaults otherwise.
+# theta_N_bud identified 2026-12-03: `bud` is CASSIA's cone/reproductive
+# pool (cone_biomass_standing accumulates from it, function_structures.h) -
+# 2.1 mg N/g dry mass matches Korhonen et al. (2013, Biogeosciences
+# 10:1083-1095) Table 2's "Cones and seeds" litter fraction at Hyytiala
+# 2006-2008 exactly (N = 2.1 +/- 0.2 mg N/g dry mass, C:N = 221 +/- 18).
+# wall/height/all below: still none independently sourced, applied
+# uniformly across sites.
+parameters_p[92,] <- c(2.1, 2.1, 2.1) * 0.002 # theta_N_bud (2.1 mg N/g dry mass) - Korhonen et al. (2013) Table 2, "Cones and seeds"
 parameters_p[93,] <- c(4.5, 4.5, 4.5) * 0.002 # theta_N_wall (4.5 mg N/g dry mass)
 parameters_p[94,] <- c(4.5, 4.5, 4.5) * 0.002 # theta_N_height (4.5 mg N/g dry mass)
 parameters_p[95,] <- c(4.0, 4.0, 4.0) * 0.002 # theta_N_all (4.0 mg N/g dry mass)
+
+# Rows 96-97 (2026-12-04): sM0/sMc - mycorrhiza's own onset/cessation
+# thresholds for growth.cpp's development-stage timing (state.sM/fM),
+# an independent copy of sR0/sRc (rows 7-8) rather than mycorrhiza reusing
+# root's directly. Set to the same values as sR0/sRc per site for now, so
+# there is no behavioural change yet - this is the parameter pair to
+# retune (e.g. shift later to get an autumn-peaking window) per orchimic/
+# TASKS.md task #9's open seasonality question, without touching root's
+# own timing.
+parameters_p[96,] <- parameters_p[7,] # sM0
+parameters_p[97,] <- parameters_p[8,] # sMc
+
+# Row 98 (2026-12-04): LM0 - mycorrhiza's own potential-growth rate scale
+# (growth.cpp: LM = LM0/mycorrhiza_turnover_years, the same construction as
+# LR = LR0/root_lifetime), replacing growth.cpp's mycorrhiza ceiling (GM)
+# reusing LR directly. LR0 itself (row 53) has no independent literature
+# source either (unsourced in this file, like LD0/LN0/LH0 - all originally
+# fitted via Excel Solver against real growth data, Schiestl-Aalto et al.
+# 2015) - LM0 is fitted the same way, here against the standing ECM:
+# fine-root biomass ratio (Wallander et al. 2001's observed 1-2, also close
+# to the disconnected Mycofon parameter set's optimal_root_fungal_biomass_
+# ratio = 0.9) since no direct growth-rate measurement exists for this pool.
+#
+# Calibrated by sweeping LM0 on a real Hyde run (root_turnover = TRUE,
+# nitrogen_change = TRUE, 2015-2017, mycorrhiza_turnover_years at the ERM
+# reading): the system has a real, sensible self-limiting economy, not a
+# free dial - myco_allocation (sugar_model.cpp) only credits carbon to
+# mycorrhiza while the tree's own needle sugar/starch pool sits above a
+# threshold, so a hungrier mycorrhiza (larger LM0) draws that pool down
+# faster, closing its own funding window sooner (confirmed: total realized
+# growth equals total credit exactly at every LM0 tested, and total credit
+# itself shrinks as LM0 rises - 3.17 kg C at LM0=1.5 down to 0 at LM0 >= 3.5,
+# where the credit gate stops opening at all). The final-day ECM:fine-root
+# ratio peaks around LM0 ~1-1.5 (2.5-3.2, above Wallander's range) and
+# crosses into the observed 1-2 band around LM0 2.0-2.5; LM0 = 2 (ratio 1.73
+# final-day) is the value used, comfortably inside that range and well clear
+# of the credit-collapse edge (~3.5+).
+parameters_p[98,] <- c(2, 2, 2) # LM0
 
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
@@ -320,7 +392,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
-"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all")
+"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

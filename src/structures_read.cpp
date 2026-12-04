@@ -34,6 +34,10 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.sR0 = temp6[0];
   std::vector<double> temp7 = input_parameters["sRc"];
   out.sRc = temp7[0];
+  std::vector<double> temp7b = input_parameters["sM0"];
+  out.sM0 = temp7b[0];
+  std::vector<double> temp7c = input_parameters["sMc"];
+  out.sMc = temp7c[0];
   std::vector<double> temp8 = input_parameters["growth.myco"];
   out.growth_myco = temp8[0];
   std::vector<double> temp9 = input_parameters["root.lifetime"];
@@ -126,6 +130,8 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.SLA = temp51[0];
   std::vector<double> temp52 = input_parameters["LR0"];
   out.LR0 = temp52[0];
+  std::vector<double> temp52b = input_parameters["LM0"];
+  out.LM0 = temp52b[0];
   std::vector<double> temp53 = input_sperling["myco.thresh"];
   out.mycorrhiza_threshold = temp53[0];
   std::vector<double> temp54 = input_sperling["starch0"];
