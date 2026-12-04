@@ -357,8 +357,9 @@
 #' @param s.H0 Integer. Day-of-year to start shoot growth. Default \code{1}.
 #' @param growth_photo_coef Numeric. Direct photosynthesis growth coefficient
 #'   override. Default \code{1} (no override).
-#' @param needle_mass_in Numeric. Initial needle mass (kg C). Default
-#'   \code{4.467638} (calibrated for Hyytiälä).
+#' @param needle_mass_in Numeric. Initial needle mass (kg C), overriding the
+#'   allometric Repola estimate from \code{D0}/\code{h0}. Default \code{0}
+#'   (derive it from Repola instead of using a fixed value).
 #' @param Throughfall Numeric. Throughfall fraction. Default \code{1}.
 #' @param trenching_year Integer or \code{NA}. Year to apply trenching
 #'   (mycorrhiza cut-off). Default \code{NA}.
@@ -554,7 +555,7 @@ CASSIA_cpp <- function(
     s.H0 = 1,					# and for shoot grwoth
 
     growth_photo_coef = 1,
-    needle_mass_in = 4.467638,
+    needle_mass_in = 0,
     Throughfall = 1,
     trenching_year = NA,
 

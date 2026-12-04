@@ -509,6 +509,17 @@ static void cassia_step(CassiaRun& run) {
     if (boolsettings.needle_mass_grows) {
       repola_values = repola(all_out.culm_growth.diameter[index],
                              all_out.culm_growth.height[index], parameters); // Needle mass is then calculated on the net D and h values
+    } else if (needle_mass_in == 0) {
+      // needle_mass_grows == FALSE means needle mass stays at the
+      // originally calculated value (see this block's own header
+      // comment) - not "use needle_mass_in literally regardless of its
+      // value". With no manual override, that original value is Repola
+      // at the tree's fixed initial size (diameter[0]/height[0], same
+      // every year since they never change here), matching the day-0
+      // setup above exactly rather than silently zeroing m_N_tot out
+      // when needle_mass_in's default (0) reaches this branch.
+      repola_values = repola(all_out.culm_growth.diameter[0],
+                             all_out.culm_growth.height[0], parameters);
     } else {
       // Same dual-field consistency as the day-0 setup above - needle_mass_in
       // is kg C (sets m_N_tot directly); needle_mass (dry mass) derived
