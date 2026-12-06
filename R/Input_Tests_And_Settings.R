@@ -31,10 +31,9 @@ update_model_settings <- function(settings) {
 
   if (settings$xylogenesis) {
     settings$LN_estim <- FALSE
-    settings$trees_grow <- TRUE
     settings$mycorrhiza <- FALSE
     settings$phloem_trigger <- FALSE
-    warning("xylogenesis is TRUE: LN.estim, trees_grow, mycorrhiza, and phloem.trigger adjusted accordingly.")
+    warning("xylogenesis is TRUE: LN.estim, mycorrhiza, and phloem.trigger adjusted accordingly.")
   }
 
   return(settings)

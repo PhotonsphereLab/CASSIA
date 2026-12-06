@@ -156,9 +156,6 @@
 #'   height growth. Default \code{c(0, 2)}.
 #' @param driver_D Numeric vector of length 2. Scaling parameters controlling
 #'   diameter growth. Default \code{c(1, 1)}.
-#' @param trees_grow Logical. If \code{TRUE}, D0 and h0 are updated
-#'   year-to-year from modelled growth. Automatically \code{TRUE} when
-#'   \code{xylogenesis = TRUE}. Default \code{FALSE}.
 #' @param growth_decreases Logical. If \code{TRUE}, height and diameter growth
 #'   coefficients decline linearly from 1997 to 2020. Default \code{FALSE}.
 #' @param needle_mass_grows Logical. If \code{TRUE}, needle mass is updated
@@ -512,7 +509,6 @@ CASSIA_cpp <- function(
     driver_H = c(0, 2),
     driver_D = c(1, 1),
 
-    trees_grow = FALSE,				# can be false if mature trees are modelled and not for a very long period
     growth_decreases = FALSE,			# the height and diameter growth (alfa_S and alfaD) decrease during the simulation
     needle_mass_grows = FALSE,		# Is needle mass dynamic i.e. the modelled growth is also respiring etc and following for some years? If true, note that root mass is related to needle mass
     pipe_model_correction = FALSE,       # Convenience shortcut: TRUE ORs height_diameter_correction, root_leaf_correction, and leaf_mass_correction all on together - the three Makela & Valentine pipe-model-family corrections. Does not turn any of them OFF if already TRUE individually, and leaves them fully independently settable - see roxygen doc
@@ -610,7 +606,6 @@ CASSIA_cpp <- function(
     "LD_estim" = LD_estim,
     "sD_estim_T_count" = sD_estim_T_count,
     "LH_estim" = LH_estim,
-    "trees_grow" = trees_grow,
     "growth_decreases" = growth_decreases,
     "needle_mass_grows" = needle_mass_grows,
     "height_diameter_correction" = height_diameter_correction,

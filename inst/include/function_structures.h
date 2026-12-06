@@ -624,7 +624,6 @@ struct Settings {
   bool sD_estim_T_count = false;
 
   bool LH_estim = false;
-  bool trees_grow = false;
   bool growth_decreases = false;
   bool needle_mass_grows = false;
   bool height_diameter_correction = false;

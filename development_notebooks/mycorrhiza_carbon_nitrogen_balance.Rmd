@@ -544,8 +544,9 @@ window.
 
 Everything above uses CASSIA's default, static-canopy assumption. The
 setting that sounds like it should control a growing stand, `trees_grow`,
-is read into `Settings` (`reading_settings.cpp`) but never actually used
-anywhere in `src/*.cpp` - a no-op. The real flag is `needle_mass_grows`
+was read into `Settings` (`reading_settings.cpp`) but never actually used
+anywhere in `src/*.cpp` - a no-op, confirmed and **removed entirely
+2026-12-06** (open items, below). The real flag is `needle_mass_grows`
 (`CASSIA.cpp:509`): with it `FALSE` (the default, used everywhere above),
 needle mass is recomputed every year from the tree's *fixed initial*
 diameter/height, even in a run where diameter and height themselves grow
@@ -683,9 +684,12 @@ didn't work.
   verified stable under `leaf_mass_correction.Rmd`'s own recalibrated
   parameters. Whether it's stable with CASSIA's plain default parameters was
   not established - left open rather than asserted either way.
-- `trees_grow` is read into `Settings` but never used anywhere in `src/*.cpp`
-  - dead code. Worth either wiring it up or removing it so it stops looking
-  like the switch that controls stand growth (that's `needle_mass_grows`).
+- **Removed (2026-12-06)**: `trees_grow` was read into `Settings` but never
+  used anywhere in `src/*.cpp` - dead code, confirmed and removed (the R
+  argument, its roxygen doc, the `Settings` struct field, the C++ reader,
+  and the `update_model_settings()` side effect that forced it `TRUE` under
+  `xylogenesis = TRUE`, itself a no-op). The real switch that controls
+  stand growth is `needle_mass_grows`.
 - Standing mycorrhiza biomass starts at exactly 2.00 kg C on day 1 of a run
   and only settles to its equilibrium after several days - looks like an
   initial-condition seeding artifact (`orchimic/TASKS.md` task #11), not
