@@ -231,7 +231,12 @@ static void cassia_init(CassiaRun& run,
   all_out.culm_growth.diameter[0] = parameters.D0;
   all_out.culm_growth.diameter_potential[0] = parameters.D0;
   all_out.culm_growth.roots[0] = 2.8; // Pauliina, 2019
-  all_out.culm_growth.mycorrhiza[0] = 2.0; // TODO: make dynamic and find a better value
+  // Seeded at the same value as roots[0] (ECM:root ratio = 1.0 on day 1),
+  // rather than a bare 2.0 - Wallander et al. (2001) observed a standing
+  // ECM:fine-root biomass ratio of 1-2 in the field, so 1.0 sits inside
+  // that range instead of an unsourced guess. Still a fixed initial
+  // condition, not a spin-up - orchimic/TASKS.md task #11.
+  all_out.culm_growth.mycorrhiza[0] = all_out.culm_growth.roots[0];
 
   repola_out repola_values{};
   if (needle_mass_in == 0) { // The value of this should be 0 if you want the needle value to be calculated
