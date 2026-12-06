@@ -215,6 +215,30 @@ struct CASSIA_parameters {
   // nitrogen_uptake() (orchimic/TASKS.md task #1) swamps any starting
   // value within about a year regardless of where it began.
   double nitrogen_balance0;
+
+  // Stand density (trees per hectare), used only as a per-hectare-to-
+  // per-stem unit-conversion divisor (growth.cpp/CASSIA.cpp:
+  // photosynthesis_per_stem = GPP / no_trees * 10000/1000) - not a
+  // dynamic stand-density model (no self-thinning/mortality mechanism
+  // exists anywhere in this codebase; stored as a plain double here like
+  // every other parameter, cast to int where used). Previously a bare
+  // `no_trees = 1010` default on CASSIA_cpp() itself, with the only place
+  // `site` had any real effect anywhere in the model being a hardcoded
+  // `if (site == "HF_China") no_trees <- 1044` override (2026-12-06) -
+  // every other parameter already reads from position/row 1 of whatever
+  // table is passed regardless of `site`, so that override was already
+  // inconsistent with how the rest of the model treats `site` (which does
+  // not otherwise select a parameter-table column at all - a separate,
+  // larger limitation not addressed here). Moved into this table for the
+  // same reason nitrogen_balance0 was: a real per-site value belongs here,
+  // not a hardcoded literal/conditional in the R signature. Same value
+  // (1010) applied to Hyde/Lettosuo/Väriö, matching the prior default;
+  // HF_China's 1044 override is no longer applied automatically - pass a
+  // parameters table with `no_trees` set to 1044 in its first column if
+  // running that site specifically, the same way any other
+  // not-really-`site`-selected parameter already has to be handled.
+  double no_trees;
+
   // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
   // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
   // mass (the literature's own units); see data-raw/building_data.R.

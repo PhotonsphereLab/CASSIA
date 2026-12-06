@@ -574,9 +574,6 @@ CASSIA_cpp <- function(
   # Is the site is the known sites?
   validate_site(site)
 
-  no_trees = 1010
-  if (site == "HF_China") {no_trees = 1044}
-
   # pipe_model_correction is a convenience OR, not a replacement: it can
   # only turn height_diameter_correction/root_leaf_correction/
   # leaf_mass_correction ON, never off, and is FALSE by default so every
@@ -689,7 +686,7 @@ CASSIA_cpp <- function(
       stop("the step-wise run supports the standard CASSIA path only (soil = FALSE, ecoevolutionary = FALSE)")
     }
     ptr <- cassia_init_cpp(start_year, end_year, weather, GPP_ref_in,
-                           pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
+                           pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param,
                            needle_mass_in,
                            Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                            updated_settings)
@@ -710,7 +707,7 @@ CASSIA_cpp <- function(
                       updated_settings)
   } else {
     out <- CASSIA_yearly(start_year, end_year, weather, GPP_ref_in,
-                         pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
+                         pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param,
                          needle_mass_in,
                          Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                          updated_settings)

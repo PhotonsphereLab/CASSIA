@@ -14,8 +14,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // CASSIA_yearly
-Rcpp::List CASSIA_yearly(int start_year, int end_year, Rcpp::DataFrame weather, std::vector<double> GPP_ref, std::vector<double> pPREL, Rcpp::DataFrame pCASSIA_parameters, Rcpp::DataFrame pCASSIA_common, Rcpp::DataFrame pCASSIA_ratios, Rcpp::DataFrame pCASSIA_sperling, std::vector<double> pPhydro, int no_trees, double needle_mass_in, double Throughfall, bool surplus_c, bool nitrogen_change, bool nitrogen_contrast, Rcpp::List settings);
-RcppExport SEXP _CASSIA_CASSIA_yearly(SEXP start_yearSEXP, SEXP end_yearSEXP, SEXP weatherSEXP, SEXP GPP_refSEXP, SEXP pPRELSEXP, SEXP pCASSIA_parametersSEXP, SEXP pCASSIA_commonSEXP, SEXP pCASSIA_ratiosSEXP, SEXP pCASSIA_sperlingSEXP, SEXP pPhydroSEXP, SEXP no_treesSEXP, SEXP needle_mass_inSEXP, SEXP ThroughfallSEXP, SEXP surplus_cSEXP, SEXP nitrogen_changeSEXP, SEXP nitrogen_contrastSEXP, SEXP settingsSEXP) {
+Rcpp::List CASSIA_yearly(int start_year, int end_year, Rcpp::DataFrame weather, std::vector<double> GPP_ref, std::vector<double> pPREL, Rcpp::DataFrame pCASSIA_parameters, Rcpp::DataFrame pCASSIA_common, Rcpp::DataFrame pCASSIA_ratios, Rcpp::DataFrame pCASSIA_sperling, std::vector<double> pPhydro, double needle_mass_in, double Throughfall, bool surplus_c, bool nitrogen_change, bool nitrogen_contrast, Rcpp::List settings);
+RcppExport SEXP _CASSIA_CASSIA_yearly(SEXP start_yearSEXP, SEXP end_yearSEXP, SEXP weatherSEXP, SEXP GPP_refSEXP, SEXP pPRELSEXP, SEXP pCASSIA_parametersSEXP, SEXP pCASSIA_commonSEXP, SEXP pCASSIA_ratiosSEXP, SEXP pCASSIA_sperlingSEXP, SEXP pPhydroSEXP, SEXP needle_mass_inSEXP, SEXP ThroughfallSEXP, SEXP surplus_cSEXP, SEXP nitrogen_changeSEXP, SEXP nitrogen_contrastSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -29,20 +29,19 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type pCASSIA_ratios(pCASSIA_ratiosSEXP);
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type pCASSIA_sperling(pCASSIA_sperlingSEXP);
     Rcpp::traits::input_parameter< std::vector<double> >::type pPhydro(pPhydroSEXP);
-    Rcpp::traits::input_parameter< int >::type no_trees(no_treesSEXP);
     Rcpp::traits::input_parameter< double >::type needle_mass_in(needle_mass_inSEXP);
     Rcpp::traits::input_parameter< double >::type Throughfall(ThroughfallSEXP);
     Rcpp::traits::input_parameter< bool >::type surplus_c(surplus_cSEXP);
     Rcpp::traits::input_parameter< bool >::type nitrogen_change(nitrogen_changeSEXP);
     Rcpp::traits::input_parameter< bool >::type nitrogen_contrast(nitrogen_contrastSEXP);
     Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
-    rcpp_result_gen = Rcpp::wrap(CASSIA_yearly(start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common, pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, settings));
+    rcpp_result_gen = Rcpp::wrap(CASSIA_yearly(start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common, pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, settings));
     return rcpp_result_gen;
 END_RCPP
 }
 // cassia_init_cpp
-SEXP cassia_init_cpp(int start_year, int end_year, Rcpp::DataFrame weather, std::vector<double> GPP_ref, std::vector<double> pPREL, Rcpp::DataFrame pCASSIA_parameters, Rcpp::DataFrame pCASSIA_common, Rcpp::DataFrame pCASSIA_ratios, Rcpp::DataFrame pCASSIA_sperling, std::vector<double> pPhydro, int no_trees, double needle_mass_in, double Throughfall, bool surplus_c, bool nitrogen_change, bool nitrogen_contrast, Rcpp::List settings);
-RcppExport SEXP _CASSIA_cassia_init_cpp(SEXP start_yearSEXP, SEXP end_yearSEXP, SEXP weatherSEXP, SEXP GPP_refSEXP, SEXP pPRELSEXP, SEXP pCASSIA_parametersSEXP, SEXP pCASSIA_commonSEXP, SEXP pCASSIA_ratiosSEXP, SEXP pCASSIA_sperlingSEXP, SEXP pPhydroSEXP, SEXP no_treesSEXP, SEXP needle_mass_inSEXP, SEXP ThroughfallSEXP, SEXP surplus_cSEXP, SEXP nitrogen_changeSEXP, SEXP nitrogen_contrastSEXP, SEXP settingsSEXP) {
+SEXP cassia_init_cpp(int start_year, int end_year, Rcpp::DataFrame weather, std::vector<double> GPP_ref, std::vector<double> pPREL, Rcpp::DataFrame pCASSIA_parameters, Rcpp::DataFrame pCASSIA_common, Rcpp::DataFrame pCASSIA_ratios, Rcpp::DataFrame pCASSIA_sperling, std::vector<double> pPhydro, double needle_mass_in, double Throughfall, bool surplus_c, bool nitrogen_change, bool nitrogen_contrast, Rcpp::List settings);
+RcppExport SEXP _CASSIA_cassia_init_cpp(SEXP start_yearSEXP, SEXP end_yearSEXP, SEXP weatherSEXP, SEXP GPP_refSEXP, SEXP pPRELSEXP, SEXP pCASSIA_parametersSEXP, SEXP pCASSIA_commonSEXP, SEXP pCASSIA_ratiosSEXP, SEXP pCASSIA_sperlingSEXP, SEXP pPhydroSEXP, SEXP needle_mass_inSEXP, SEXP ThroughfallSEXP, SEXP surplus_cSEXP, SEXP nitrogen_changeSEXP, SEXP nitrogen_contrastSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -56,14 +55,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type pCASSIA_ratios(pCASSIA_ratiosSEXP);
     Rcpp::traits::input_parameter< Rcpp::DataFrame >::type pCASSIA_sperling(pCASSIA_sperlingSEXP);
     Rcpp::traits::input_parameter< std::vector<double> >::type pPhydro(pPhydroSEXP);
-    Rcpp::traits::input_parameter< int >::type no_trees(no_treesSEXP);
     Rcpp::traits::input_parameter< double >::type needle_mass_in(needle_mass_inSEXP);
     Rcpp::traits::input_parameter< double >::type Throughfall(ThroughfallSEXP);
     Rcpp::traits::input_parameter< bool >::type surplus_c(surplus_cSEXP);
     Rcpp::traits::input_parameter< bool >::type nitrogen_change(nitrogen_changeSEXP);
     Rcpp::traits::input_parameter< bool >::type nitrogen_contrast(nitrogen_contrastSEXP);
     Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cassia_init_cpp(start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common, pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, settings));
+    rcpp_result_gen = Rcpp::wrap(cassia_init_cpp(start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common, pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, settings));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -401,8 +399,8 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_CASSIA_CASSIA_yearly", (DL_FUNC) &_CASSIA_CASSIA_yearly, 17},
-    {"_CASSIA_cassia_init_cpp", (DL_FUNC) &_CASSIA_cassia_init_cpp, 17},
+    {"_CASSIA_CASSIA_yearly", (DL_FUNC) &_CASSIA_CASSIA_yearly, 16},
+    {"_CASSIA_cassia_init_cpp", (DL_FUNC) &_CASSIA_cassia_init_cpp, 16},
     {"_CASSIA_cassia_step_cpp", (DL_FUNC) &_CASSIA_cassia_step_cpp, 2},
     {"_CASSIA_cassia_cursor_cpp", (DL_FUNC) &_CASSIA_cassia_cursor_cpp, 1},
     {"_CASSIA_cassia_outputs_cpp", (DL_FUNC) &_CASSIA_cassia_outputs_cpp, 1},

@@ -394,6 +394,22 @@ parameters_p[98,] <- c(2, 2, 2) # LM0
 # set parameters_updated["nitrogen_balance0", site] <- x) if needed.
 parameters_p[99,] <- c(25, 25, 25) # nitrogen_balance0
 
+# Row 100 (2026-12-06): no_trees - stand density (trees/ha), used only as a
+# per-hectare-to-per-stem unit-conversion divisor (growth.cpp/CASSIA.cpp),
+# not a dynamic stand-density model (no self-thinning/mortality mechanism
+# exists anywhere in this codebase). Moved here from being a bare
+# `no_trees = 1010` default on CASSIA_cpp() itself, for the same reason
+# nitrogen_balance0 was - the one stand-level initial value not living in
+# this table alongside every other site-specific parameter. Same value
+# (1010) applied to all three sites, matching the prior default. HF_China's
+# previous `if (site == "HF_China") no_trees <- 1044` override is not
+# replicated here - `site` was never actually used to select a parameter-
+# table column for anything else either (every parameter always reads
+# position 1 regardless), so that override was already an inconsistent
+# special case; override `no_trees` the same way as any other parameter if
+# running that site (no column for it exists in this table at all).
+parameters_p[100,] <- c(1010, 1010, 1010) # no_trees
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -407,7 +423,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
-"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0")
+"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0", "no_trees")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

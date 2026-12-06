@@ -145,8 +145,6 @@ static void cassia_init(CassiaRun& run,
 
                          std::vector<double> pPhydro,
 
-                         int no_trees,
-
                          double needle_mass_in, // The value of this should be 0 if you want the needle value to be calculated
                          double Throughfall,
 
@@ -338,7 +336,7 @@ static void cassia_init(CassiaRun& run,
   run.start_year = start_year;
   run.end_year = end_year;
   run.GPP_ref = GPP_ref;
-  run.no_trees = no_trees;
+  run.no_trees = (int) std::round(parameters.no_trees);
   run.needle_mass_in = needle_mass_in;
   run.Throughfall = Throughfall;
   run.surplus_c = surplus_c;
@@ -954,8 +952,6 @@ Rcpp::List CASSIA_yearly(int start_year,
 
                          std::vector<double> pPhydro,
 
-                         int no_trees,
-
                          double needle_mass_in, // The value of this should be 0 if you want the needle value to be calculated
                          double Throughfall,
 
@@ -966,7 +962,7 @@ Rcpp::List CASSIA_yearly(int start_year,
                          Rcpp::List settings) {
   CassiaRun run;
   cassia_init(run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
-              pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
+              pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall,
               surplus_c, nitrogen_change, nitrogen_contrast, settings);
   while (!cassia_done(run)) {
     cassia_step(run);
@@ -991,7 +987,6 @@ SEXP cassia_init_cpp(int start_year,
                      Rcpp::DataFrame pCASSIA_ratios,
                      Rcpp::DataFrame pCASSIA_sperling,
                      std::vector<double> pPhydro,
-                     int no_trees,
                      double needle_mass_in,
                      double Throughfall,
                      bool surplus_c,
@@ -1000,7 +995,7 @@ SEXP cassia_init_cpp(int start_year,
                      Rcpp::List settings) {
   Rcpp::XPtr<CassiaRun> run(new CassiaRun(), true);
   cassia_init(*run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
-              pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
+              pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall,
               surplus_c, nitrogen_change, nitrogen_contrast, settings);
   return run;
 }
