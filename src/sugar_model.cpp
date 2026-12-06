@@ -460,7 +460,7 @@ void sugar_model(int day,
           parameters.theta_N_bud * (storage_term.needles - nitrogen_capacity.bud) * tree_state.bud -
           phloem_share * (parameters.theta_N_wall * (storage_term.phloem - nitrogen_capacity.wall) * tree_state.wall +
           parameters.theta_N_height * (storage_term.phloem - nitrogen_capacity.height) * tree_state.height) -
-          xylem_sh_share * (parameters.theta_N_wall * (storage_term.xylem_st - nitrogen_capacity.wall) * tree_state.wall +
+          xylem_sh_share * (parameters.theta_N_wall * (storage_term.xylem_sh - nitrogen_capacity.wall) * tree_state.wall +
           parameters.theta_N_height * (storage_term.xylem_sh - nitrogen_capacity.height) * tree_state.height) -
           xylem_st_share * (parameters.theta_N_wall * (storage_term.xylem_st - nitrogen_capacity.wall) * tree_state.wall +
           parameters.theta_N_height * (storage_term.xylem_st - nitrogen_capacity.height) * tree_state.height) -
