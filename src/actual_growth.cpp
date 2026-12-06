@@ -222,16 +222,24 @@ void actual_growth(int day,
   // (mycorrhiza_turnover_years, final_parameters.h) rather than sharing
   // root_lifetime - Meyer et al. (2010)'s extraradical mycelium (ERM)
   // turnover of 10-100 days, not root tissue's own multi-year turnover;
-  // see data-raw/building_data.R for the citation. Same day-window
-  // applied to both pools - no independent timing evidence for the
-  // fungal partner either, so this stays a shared simplification even
-  // though the RATE no longer is.
+  // see data-raw/building_data.R for the citation.
+  //
+  // Litter window (2026-12-06, task #13): mycorrhiza's litter used to
+  // share root's exact 121-303 window, but growth.cpp's own mycorrhiza
+  // growth window (day_M_start/day_M_end) runs 170-350 - so days 304-350
+  // could grow with litter already switched off for the year. Extended
+  // the litter window's END day to 350 to match growth.cpp's day_M_end;
+  // the START day is left at 121 (shared with root) since there's no
+  // independent timing evidence for mycorrhiza's litter onset either -
+  // this only closes the mismatch on the late side.
   if (boolsettings.root_turnover) {
     double daily_turnover_fraction = 0.0;
     double myco_daily_turnover_fraction = 0.0;
     if (day_of_year >= 121.0 && day_of_year <= 303.0) {
       daily_turnover_fraction = (1.0 / parameters.root_lifetime) / 183.0;
-      myco_daily_turnover_fraction = (1.0 / parameters.mycorrhiza_turnover_years) / 183.0;
+    }
+    if (day_of_year >= 121.0 && day_of_year <= 350.0) {
+      myco_daily_turnover_fraction = (1.0 / parameters.mycorrhiza_turnover_years) / 230.0;
     }
 
     // Pipe-model litter boost (mirrors needle litter's litter_boost_today,
