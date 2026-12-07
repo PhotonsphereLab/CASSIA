@@ -305,12 +305,20 @@
 #'   day. Also redirects \code{fAPAR} itself: instead of
 #'   \code{fAPAR_Tian}'s artificial within-year pattern (a fixed LAI
 #'   constant smoothed to give it a seasonal shape), fAPAR is computed via
-#'   the same Beer-Lambert relation from this real \code{leaf_area}
-#'   (converted to a true per-ground-area LAI via \code{no_trees}) -
-#'   genuine canopy feedback, since \code{leaf_mass} already carries its
-#'   own real seasonal growth/senescence signal and Tian's smoothing would
-#'   double-count it. Takes priority over \code{fAPAR_Tian} whenever both
-#'   are set. Only meaningful when \code{leaf_mass_correction = TRUE}
+#'   the same Beer-Lambert relation (same \code{0.52} coefficient) from
+#'   this real \code{leaf_area} converted to a per-ground-area LAI via
+#'   \code{no_trees} - genuine canopy feedback, since \code{leaf_mass}
+#'   already carries its own real seasonal growth/senescence signal and
+#'   Tian's smoothing would double-count it. \code{LAI} is not doubled to
+#'   an "all-sided" convention - the project's own calibration data has
+#'   real pine-only \code{LAI_pine_allsided}/\code{LAI_pine_ICOS}
+#'   measurements (\code{~/Documents/CASSIA_Calibration}) in the same
+#'   half-total convention \code{SLA} already produces; a commonly-quoted
+#'   Hyytiälä "all-sided LAI ~8" figure (Peltoniemi et al. 2015) is for
+#'   the whole stand including understory, not pine alone, so is not the
+#'   right comparison here. Takes priority over
+#'   \code{fAPAR_Tian} whenever both are set. Only meaningful when
+#'   \code{leaf_mass_correction = TRUE}
 #'   (otherwise \code{leaf_mass} is just that same Repola-based value) -
 #'   not implied by it, and not folded into \code{pipe_model_correction},
 #'   so it stays its own opt-in switch. Default \code{FALSE}.

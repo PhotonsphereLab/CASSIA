@@ -95,6 +95,19 @@ void compute_fAPAR_used(int day,
     // a true LAI (m2 leaf/m2 ground) via no_trees before the same
     // Beer-Lambert relation Tian's branch uses (extinction coefficient
     // 0.52). Takes priority over fAPAR_Tian whenever both are set.
+    //
+    // No doubling (reverted 2026-12-07): Peltoniemi et al. (2015)'s
+    // "total (all-sided) LAI ~8" for Hyytiälä is for the WHOLE STAND
+    // ("including both the main canopy and understory" - their own
+    // words), not pine alone, so it isn't the right comparison target
+    // for this single-pine-tree model. The project's own calibration
+    // data (smearII_data, load_data()) has real pine-only measurements
+    // in both conventions - LAI_pine_allsided (2001-2015: 3.63-4.70) and
+    // LAI_pine_ICOS (2008-2018: 4.23-5.18, almost certainly computed
+    // with this same SLA parameter and source). leaf_area_today's
+    // un-doubled, half-total value already lands in that real range
+    // (~3.9 on day 1) - doubling against the wrong, stand-wide reference
+    // made the comparison worse, not better.
     LAI_within_year = leaf_area_today * parameters.no_trees / 10000.0;
     fAPAR_used = 1.0 - std::exp(-0.52 * LAI_within_year);
 

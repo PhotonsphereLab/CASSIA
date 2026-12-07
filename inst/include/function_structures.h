@@ -679,16 +679,33 @@ struct Settings {
   // Also redirects fAPAR itself (2026-12-06): instead of fAPAR_Tian's
   // artificial within-year pattern (a fixed LAI constant smoothed by
   // f_modifer/senescence purely to give it a seasonal shape), fAPAR is
-  // computed via the same Beer-Lambert relation from this real leaf_area
-  // (converted to a true per-ground-area LAI via no_trees) - closing
-  // task #10's canopy-feedback gap (orchimic/TASKS.md), since leaf_mass
-  // already carries its own genuine seasonal signal and Tian's smoothing
-  // would double-count it. Takes priority over fAPAR_Tian whenever both
-  // are set. Only meaningful paired with leaf_mass_correction = TRUE
+  // computed via the same Beer-Lambert relation (same 0.52 coefficient)
+  // from this real leaf_area converted to a per-ground-area LAI via
+  // no_trees. LAI is NOT doubled to an "all-sided" convention (tried and
+  // reverted, 2026-12-07) - Peltoniemi et al. (2015)'s often-quoted
+  // "Hyytiälä all-sided LAI ~8" is for the WHOLE STAND including
+  // understory, not pine alone, so it is the wrong comparison target for
+  // this single-pine-tree model. The project's own calibration data
+  // (smearII_data, load_data()) has real pine-only LAI in both
+  // conventions - LAI_pine_allsided (2001-2015: 3.63-4.70) and
+  // LAI_pine_ICOS (2008-2018: 4.23-5.18, likely the same SLA/source) -
+  // and leaf_area_today's un-doubled value already lands in that range
+  // on day 1 (~3.9); LAI itself is never passed to preles_cpp() (only the
+  // resulting fAPAR is), so this convention choice has no effect on GPP
+  // either way, only on which number gets reported as LAI. Closes most
+  // of task #10's canopy-feedback gap (orchimic/TASKS.md), since
+  // leaf_mass already carries its own genuine seasonal signal and Tian's
+  // smoothing would double-count it. Takes priority over fAPAR_Tian
+  // whenever both are set. Only meaningful paired with leaf_mass_correction = TRUE
   // (otherwise leaf_mass is just the same memoryless Repola-based value
   // this would otherwise replace it with) - not bundled into that toggle
   // or into pipe_model_correction automatically, so it stays opt-in on
-  // top of either.
+  // top of either. Also gates growth.cpp's LD growth-rate fix (see that
+  // file's own comment, Eqn 19 of Schiestl-Aalto et al. 2015) - PF is
+  // normalized back to the reference leaf area before it feeds LD's own
+  // GPP-ratio proxy, since that ratio was validated only for
+  // weather-driven, foliage-independent GPP, and this toggle makes GPP
+  // foliage-driven.
   bool leaf_area_from_leaf_mass = false;
 
   // tau_N, sLc_litter, and theta_N_*/retrans_* (nitrogen content of
