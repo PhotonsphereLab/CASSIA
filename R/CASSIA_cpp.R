@@ -293,6 +293,27 @@
 #'   prediction directly - this doc describes the mechanism as
 #'   originally designed; see \code{growth.cpp}/\code{actual_growth.cpp}
 #'   for the current formula.
+#' @param leaf_area_from_leaf_mass Logical. If \code{TRUE}, \code{leaf_area}
+#'   (sapwood/xylem/phloem allocation) is derived from
+#'   \code{leaf_mass_correction}'s own accumulating \code{leaf_mass} pool
+#'   (the previous day's value, converted from kg C back to dry mass, then
+#'   to area via the real, sourced \code{SLA} parameter - ICOS 2018,
+#'   \code{data-raw/building_data.R} - rather than the unsourced local
+#'   constant the default pathway uses; scoped to this path only, so the
+#'   default pathway's sapwood/xylem/phloem outputs are untouched) instead
+#'   of from Repola's allometric needle-mass target recomputed fresh each
+#'   day. Also redirects \code{fAPAR} itself: instead of
+#'   \code{fAPAR_Tian}'s artificial within-year pattern (a fixed LAI
+#'   constant smoothed to give it a seasonal shape), fAPAR is computed via
+#'   the same Beer-Lambert relation from this real \code{leaf_area}
+#'   (converted to a true per-ground-area LAI via \code{no_trees}) -
+#'   genuine canopy feedback, since \code{leaf_mass} already carries its
+#'   own real seasonal growth/senescence signal and Tian's smoothing would
+#'   double-count it. Takes priority over \code{fAPAR_Tian} whenever both
+#'   are set. Only meaningful when \code{leaf_mass_correction = TRUE}
+#'   (otherwise \code{leaf_mass} is just that same Repola-based value) -
+#'   not implied by it, and not folded into \code{pipe_model_correction},
+#'   so it stays its own opt-in switch. Default \code{FALSE}.
 #' @param cone_turnover Logical. If \code{TRUE}, cone litter
 #'   (\code{cone_litter}/\code{culm_growth_cone_litter}) follows a
 #'   masting cycle: standing cone biomass (\code{cone_biomass_standing})
@@ -517,6 +538,7 @@ CASSIA_cpp <- function(
     root_leaf_correction = FALSE,        # Makela & Valentine (2020) pipe-model control (Eq. 4.13, Wr=alpha_r*Wf), damping-only, roots referenced against leaf MASS - recomputed yearly not daily (see roxygen doc); alpha_r=0.47 is PREBAS/CROBAS's alfar3 (Scots pine, site type 3), not yet Hyde-validated
     root_turnover = FALSE,               # Root/mycorrhiza litter, driven by the same fS senescence signal as leaf area's own turnover (not a literal copy - see roxygen doc); turnover-time constant is an uncalibrated placeholder; root litter gets an extra pipe-model boost/damp when root_leaf_correction is also TRUE
     leaf_mass_correction = FALSE,        # Makela (1999) structural-balance control, damping-only, needle leaf_mass referenced against Repola's own prediction - replaces the memoryless annual-reset formula with a genuine accumulating pool, litter via fS^2 bell curve (see roxygen doc)
+    leaf_area_from_leaf_mass = FALSE,    # leaf_area (sapwood/xylem/phloem allocation) and fAPAR itself (replacing fAPAR_Tian's artificial pattern) normally track Repola's needle-mass target / a fixed LAI constant instead of leaf_mass_correction's own real pool; TRUE switches both to that pool's (yesterday's) value - only meaningful paired with leaf_mass_correction = TRUE (see roxygen doc)
     cone_turnover = FALSE,               # Cone litter, masting cycle driven by real bud growth, independent of leaf_mass_correction (split out 2026-11-10 - see roxygen doc); masting period/shed fraction are both uncalibrated placeholders
     # tau_H/tau_R/tau_N, sLc_litter, and theta_N_*/retrans_* all moved into
     # `parameters` (parameters_p), 2026-11-09 - see @param parameters above
@@ -610,6 +632,7 @@ CASSIA_cpp <- function(
     "root_leaf_correction" = root_leaf_correction,
     "root_turnover" = root_turnover,
     "leaf_mass_correction" = leaf_mass_correction,
+    "leaf_area_from_leaf_mass" = leaf_area_from_leaf_mass,
     "cone_turnover" = cone_turnover,
     "phloem_trigger" = phloem_trigger,
     "mycorrhiza" = mycorrhiza,

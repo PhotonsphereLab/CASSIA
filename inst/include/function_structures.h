@@ -663,6 +663,34 @@ struct Settings {
   // for THIS quantity only; leaf_area/sapwood/fAPAR stay on the old
   // pathway unchanged. See manuscript/paper_plan.Rmd Working Notes.
   bool leaf_mass_correction = false;
+
+  // leaf_area (sapwood/xylem/phloem allocation - fAPAR_and_LAI.cpp) is
+  // computed fresh each day from Repola's allometric needle-mass target
+  // (needle_mass_sapwood), independent of leaf_mass_correction's own real,
+  // accumulating leaf_mass pool above - the two can diverge. When TRUE,
+  // leaf_area is instead derived from YESTERDAY's leaf_mass (today's
+  // hasn't been set yet - actual_growth.cpp runs after this), converted
+  // from kg C back to dry mass via carbon_share, then to area via the
+  // real, sourced parameters.SLA (ICOS 2018) rather than
+  // fAPAR_and_LAI.cpp's own unsourced local LMA constant used by the
+  // default pathway - SLA sits in CASSIA_parameters already but was
+  // otherwise unused anywhere in src/*.cpp. Scoped to this path only, so
+  // the default pathway's sapwood/xylem/phloem outputs are untouched.
+  // Also redirects fAPAR itself (2026-12-06): instead of fAPAR_Tian's
+  // artificial within-year pattern (a fixed LAI constant smoothed by
+  // f_modifer/senescence purely to give it a seasonal shape), fAPAR is
+  // computed via the same Beer-Lambert relation from this real leaf_area
+  // (converted to a true per-ground-area LAI via no_trees) - closing
+  // task #10's canopy-feedback gap (orchimic/TASKS.md), since leaf_mass
+  // already carries its own genuine seasonal signal and Tian's smoothing
+  // would double-count it. Takes priority over fAPAR_Tian whenever both
+  // are set. Only meaningful paired with leaf_mass_correction = TRUE
+  // (otherwise leaf_mass is just the same memoryless Repola-based value
+  // this would otherwise replace it with) - not bundled into that toggle
+  // or into pipe_model_correction automatically, so it stays opt-in on
+  // top of either.
+  bool leaf_area_from_leaf_mass = false;
+
   // tau_N, sLc_litter, and theta_N_*/retrans_* (nitrogen content of
   // needle/root/mycorrhiza litter net of retranslocation) all moved to
   // CASSIA_parameters (2026-11-09), along with tau_H/tau_R above - see
