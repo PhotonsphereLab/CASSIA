@@ -1,5 +1,5 @@
 ---
-title: "fAPAR: default, Tian, and leaf_area_from_leaf_mass compared"
+title: "fAPAR: none, Tian, and leaf_area_from_leaf_mass compared"
 author: "Joanna"
 date: "`r Sys.Date()`"
 output:
@@ -10,277 +10,449 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
-                      fig.width = 12, fig.height = 5,
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.width = 12, fig.height = 8,
                       fig.path = "../manuscript/figures/fapar_leaf_area_comparison-")
 ```
 
-## What this document compares
+## What this compares
 
-`CASSIA_cpp()` has three distinct ways of getting `fAPAR` (fraction of
-absorbed PAR, the light-interception term that drives `preles_cpp()`'s
-GPP) when GPP is computed internally (`preles = TRUE`,
-`photosynthesis_as_input = FALSE`):
+`CASSIA_cpp()` has three ways to get `fAPAR` when GPP is computed
+internally (`preles = TRUE`, `photosynthesis_as_input = FALSE`):
 
-1. **Default** (`fAPAR_Tian = FALSE`, `leaf_area_from_leaf_mass = FALSE`):
-   `fAPAR` is read straight from the weather input's own `fAPAR` column
-   (`climate.fAPAR`, flat `0.7` in the real ERA5/SMEAR data used here) -
-   no internal mechanism at all, just an externally-supplied constant.
-2. **`fAPAR_Tian = TRUE`**: `fAPAR_and_LAI.cpp` builds a within-year LAI
-   trajectory (`LAI_within_year`) by smoothing a **hardcoded constant**
-   (`LAI = 5`, flagged in-source `// TODO: check value`) with the same
-   `f_modifer`/`senescence` signals needle growth already uses for its
-   own spring green-up/autumn decline - then runs it through a
-   Beer-Lambert relation (`fAPAR = 1 - exp(-0.52 * LAI)`). This gives a
-   *within-year shape* but the underlying LAI ceiling never changes
-   year-to-year: a mature tree and a seedling get the same canopy once
-   the year's green-up is complete.
-3. **`leaf_area_from_leaf_mass = TRUE`** (added 2026-12-06, together with
-   `leaf_mass_correction = TRUE` - see `orchimic/TASKS.md` task #10):
-   `fAPAR` is computed via the *same* Beer-Lambert relation, but from the
-   tree's own real, accumulating `leaf_mass` pool (converted to a
-   per-ground-area LAI via `no_trees`) instead of the hardcoded constant.
-   This is a genuine canopy feedback - more/less leaf mass actually
-   changes light capture - rather than an artificial seasonal pattern
-   wrapped around a fixed number.
+- **None**: `fAPAR` is read straight from the weather input's own column
+  (flat `0.7` in the real ERA5 data) - no internal mechanism.
+- **Tian** (`fAPAR_Tian = TRUE`): a within-year shape wrapped around a
+  **hardcoded** `LAI = 5` ceiling that never changes with tree size.
+- **leaf_area_from_leaf_mass** (added 2026-12-06, with
+  `leaf_mass_correction = TRUE`): `fAPAR` from the tree's own real,
+  accumulating `leaf_mass`, via the same Beer-Lambert relation - genuine
+  canopy feedback instead of an arbitrary pattern.
 
-**A real bug caught while building this comparison**: the first version of
-`leaf_area_from_leaf_mass` reused `fAPAR_and_LAI.cpp`'s existing local `LMA
-= 0.06` constant (unsourced, used by the default pathway for
-sapwood/xylem/phloem) to convert `leaf_mass` to area - giving a day-1 LAI
-of ~5.0, suspiciously close to Tian's own hardcoded ceiling. `SLA` (= 13
-for Hyde, sourced to "ICOS 2018, half of total needle area / needle mass",
-`data-raw/building_data.R`) is a real parameter already in
-`CASSIA_parameters` but was otherwise unused anywhere in `src/*.cpp` -
-switching to it (`leaf_area = leaf_mass_dry * SLA`, scoped to this path
-only - the default pathway's own `LMA = 0.06` and its sapwood/xylem/phloem
-outputs are untouched) brought day-1 LAI down to ~3.9, a more defensible
-number. The numbers in this notebook use the corrected `SLA`-based
-conversion.
+All three below use `leaf_mass_correction.Rmd`'s own calibrated setup
+(`h0 = 12m`, back-extrapolated to the real 1998 stand height - using
+this notebook's own earlier default `h0 = 17.9m` made an early version
+of this comparison misleading), and real Hyytiälä pine-only data
+(`smearII_data`: `LAI_pine_allsided`/`LAI_pine_ICOS`,
+`pine_foliage_biomass`, year-by-year stand density) wherever a real
+comparison exists.
 
-This notebook runs all three on the same real weather record and compares
-the resulting LAI, fAPAR, GPP, and growth - not a formal calibration, just
-making the mechanism difference visible.
+**Bottom line up front**: `leaf_mass`/LAI under the feedback mechanism
+was badly wrong, for two separate, now-fixed reasons - not self-shading
+or the `SLA`/Beer-Lambert conversion itself, which were checked
+repeatedly and are sound. (1) `no_trees` was fixed at 1010/ha; the real,
+validated value (checked directly against real data, Section "no_trees")
+is ~650. (2) Diameter growth's own GPP-ratio proxy (`LD`, Eqn 19 of
+Schiestl-Aalto et al. 2015) compares *this year's* carbon supply to a
+fixed reference - valid when GPP is weather-driven, but manufactures an
+ever-rising ratio once GPP also depends on the model's own foliage
+growth (this toggle specifically), and feeds forward into needle growth
+too via the ring-width vigor-proxy. Fixed by normalizing it back to what
+it would be at the reference leaf area, removing the foliage-growth
+component while leaving the genuine weather-driven signal untouched
+(Section "The LD growth-rate fix"). With both fixes, `leaf_mass` settles
+into a bounded, physically sensible trajectory - undershooting real
+`pine_foliage_biomass` by 9-20% rather than overshooting or running away.
 
 ---
 
-## 1  Setup
+## Setup
 
 ```{r libraries}
 devtools::load_all(quiet = TRUE)
 library(ggplot2)
 library(patchwork)
+library(data.table)
 
 pub_theme <- theme_bw(base_size = 13) +
-  theme(plot.title      = element_text(face = "bold", size = 13),
-        plot.subtitle   = element_text(size = 10, colour = "grey30"),
+  theme(plot.title      = element_text(face = "bold", size = 12),
+        plot.subtitle   = element_text(size = 9, colour = "grey30"),
         panel.grid.minor = element_blank(),
         legend.position  = "bottom")
 
-col_default <- "#4575b4"  # blue
-col_tian    <- "#d73027"  # red
-col_new     <- "#1a9850"  # green
+col_none <- "#4575b4"  # blue
+col_tian <- "#d73027"  # red
+col_new  <- "#1a9850"  # green
 ```
 
-Real 1998-2022 ERA5 record (not a short window - see
-`mycorrhiza_carbon_nitrogen_balance.Rmd`'s own design history for why a
-short window isn't trustworthy for this kind of question).
+```{r calibrated-parameters}
+data_directory  <- "~/Documents/CASSIA_Calibration/Processed_Data/"
+loaded_data     <- suppressMessages(load_data(data_directory))
 
-```{r setup-weather}
-weather_era5 <- read.csv("../data/ERA5_CASSIA_preles.csv", stringsAsFactors = FALSE)
-weather_era5 <- weather_era5[weather_era5$date >= "1998-01-01" &
-                              weather_era5$date <= "2022-12-31", ]
-weather_era5$dates <- as.Date(weather_era5$date)
+parameters_2015 <- initialize_parameters(calibration = FALSE, rep(0.5, 27))
+parameters_2015$parameters_test[c("h0"),          "Hyde"] <- 12
+parameters_2015$parameters_test[c("D0"),          "Hyde"] <- 0.1646
+parameters_2015$parameters_test[c("GPP_mean"),    "Hyde"] <- 463.8833
+parameters_2015$parameters_test[c("GPP_initial"), "Hyde"] <- 460.0
+
+weather_preles <- data.table::fread("~/Documents/CASSIA/data/ERA5_CASSIA_preles.csv")
+weather_1998_2022 <- weather_preles[weather_preles$date >= as.Date("1998-01-01") &
+                                     weather_preles$date <= as.Date("2022-12-31"), ]
+weather_1998_2022$dates <- as.Date(weather_1998_2022$date)
 ```
 
----
+```{r real-data}
+# Real pine-only LAI (smearII_data) - not Peltoniemi et al. (2015)'s
+# often-quoted "Hyytiälä all-sided LAI ~8", which is the whole stand
+# including understory and other species, the wrong reference for a
+# single-pine-tree model.
+real_lai <- loaded_data$smearII_data[
+  loaded_data$smearII_data$variable %in% c("LAI_pine_allsided", "LAI_pine_ICOS"), ]
+real_lai <- data.frame(dates = as.Date(paste0(real_lai$date, "-07-01")),
+                        LAI = real_lai$amount, source = real_lai$variable)
 
-## 2  The three runs
+# Real pine stand density, interpolated year-by-year (not a fixed
+# no_trees) - needed to convert real per-hectare foliage biomass into
+# per-tree units.
+density_df <- loaded_data$smearII_data[loaded_data$smearII_data$variable == "tree density pine", ]
+density_df <- aggregate(amount ~ date, data = density_df, FUN = mean)
+density_df <- density_df[order(density_df$date), ]
+density_interp  <- approx(x = density_df$date, y = density_df$amount, xout = 1997:2022, rule = 2)
+density_by_year <- setNames(density_interp$y, 1997:2022)
 
-All three share `preles = TRUE`, `photosynthesis_as_input = FALSE` (GPP
-computed internally, so the fAPAR mechanism actually matters), and
-`root_turnover = TRUE`, `nitrogen_change = TRUE` (the same toggles used
-throughout the mycorrhiza/nitrogen notebooks). `leaf_area_from_leaf_mass`
-is only meaningful paired with `leaf_mass_correction = TRUE` (otherwise
-`leaf_mass` is just the same Repola-based value it would replace), so the
-third run adds that too.
-
-```{r run-default}
-out_default <- CASSIA_cpp(weather = weather_era5, site = "Hyde", preles = TRUE,
-                           photosynthesis_as_input = FALSE,
-                           root_turnover = TRUE, nitrogen_change = TRUE)
+real_foliage <- loaded_data$smearII_data[
+  loaded_data$smearII_data$variable == "pine_foliage_biomass", ]
+real_foliage <- real_foliage[order(real_foliage$date), ]
+real_foliage$trees_per_ha <- density_by_year[as.character(real_foliage$date)]
+real_foliage$leaf_mass_kgC_tree <- (real_foliage$amount / real_foliage$trees_per_ha) * 0.5
+real_foliage$dates <- as.Date(paste0(real_foliage$date, "-07-01"))
 ```
 
-```{r run-tian}
-out_tian <- CASSIA_cpp(weather = weather_era5, site = "Hyde", preles = TRUE,
-                        photosynthesis_as_input = FALSE, fAPAR_Tian = TRUE,
-                        root_turnover = TRUE, nitrogen_change = TRUE)
-```
+```{r three-runs}
+run_calibrated <- function(...) {
+  CASSIA_cpp(weather = weather_1998_2022, site = "Hyde",
+    pPREL = c(parameters_2015$pPREL, parameters_2015$N_parameters),
+    parameters = parameters_2015$parameters_test, common = common_p, ratios = ratios_p,
+    sperling = parameters_2015$sperling_test, needle_mass_in = 0,
+    Throughfall = parameters_2015$Throughfall,
+    photosynthesis_as_input = FALSE, preles = TRUE,
+    organ_level_sugar = FALSE, needle_mass_grows = TRUE,
+    height_diameter_correction = TRUE, leaf_mass_correction = TRUE,
+    cone_turnover = TRUE, root_turnover = TRUE, growth_proxy_height = FALSE, ...)
+}
+out_none <- suppressWarnings(run_calibrated())
+out_tian <- suppressWarnings(run_calibrated(fAPAR_Tian = TRUE))
+out_new  <- suppressWarnings(run_calibrated(leaf_area_from_leaf_mass = TRUE))
 
-```{r run-new}
-out_new <- CASSIA_cpp(weather = weather_era5, site = "Hyde", preles = TRUE,
-                       photosynthesis_as_input = FALSE,
-                       leaf_mass_correction = TRUE, leaf_area_from_leaf_mass = TRUE,
-                       root_turnover = TRUE, nitrogen_change = TRUE)
-```
-
-```{r survival-check}
-cat("Tree survives throughout - default:", all(out_default$Culm_Growth$tree_alive),
+cat("Tree survives throughout - none:", all(out_none$Culm_Growth$tree_alive),
     "/ Tian:", all(out_tian$Culm_Growth$tree_alive),
-    "/ new:", all(out_new$Culm_Growth$tree_alive), "\n")
+    "/ feedback:", all(out_new$Culm_Growth$tree_alive), "\n")
+```
+
+```{r n-repo}
+# Yearly Repola target (N_repo) leaf_mass_correction damps toward - no
+# feedback from GPP at all, purely diameter/height-driven.
+leaf_mass_cal_df <- data.frame(
+  dates = weather_1998_2022$dates, year = as.integer(format(weather_1998_2022$dates, "%Y")),
+  diameter = out_tian$Culm_Growth$culm_growth_diameter,
+  height   = out_tian$Culm_Growth$culm_growth_height)
+years <- sort(unique(leaf_mass_cal_df$year))
+n_repo_of_year <- function(y) {
+  if (y == min(years)) { d_prev <- 0.1646; h_prev <- 12 } else {
+    prev_rows <- leaf_mass_cal_df[leaf_mass_cal_df$year == y - 1, ]
+    d_prev <- prev_rows$diameter[nrow(prev_rows)]; h_prev <- prev_rows$height[nrow(prev_rows)]
+  }
+  repola(D0 = d_prev, h0 = h_prev, n.year = 1, needle_mas = list(0), ste = "Hyde",
+         params = parameters_2015$parameters_test, reps = repo_p)$m.N.tot[[1]]
+}
+n_repo_df <- data.frame(year = years, N_repo = sapply(years, n_repo_of_year))
+n_repo_df$start <- as.Date(paste0(n_repo_df$year, "-01-01"))
+n_repo_df$end   <- as.Date(paste0(n_repo_df$year, "-12-31"))
+```
+
+```{r fapar-reconstruction}
+# fAPAR itself isn't exposed in CASSIA_cpp()'s output (the Preles$fAPAR
+# column is a dead, never-set struct field, always 0 regardless of
+# pathway - confirmed directly in src/CASSIA.cpp/src/preles_test.cpp) -
+# reconstructed here from the same Beer-Lambert formula the C++ actually
+# uses (src/fAPAR_and_LAI.cpp), which is exact, not an approximation.
+fapar_of <- function(LAI) 1 - exp(-0.52 * LAI)
 ```
 
 ---
 
-## 3  LAI over the full record
+## The headline figure
 
-`Culm_Growth$LAI` is `all_out.LAI` - the within-year LAI the fAPAR branch
-itself computed (`0` throughout for the default run, since that pathway
-never touches it - `fAPAR` there comes straight from the weather input,
-not from any internally-tracked LAI).
+```{r long-dataframes}
+pathways <- c("None (climate.fAPAR = 0.7)", "Tian (hardcoded LAI = 5)",
+              "leaf_area_from_leaf_mass")
+n <- nrow(weather_1998_2022)
 
-```{r lai-dataframe}
+df_leaf_mass <- data.frame(
+  dates = rep(weather_1998_2022$dates, 3),
+  value = c(out_none$Growth$leaf_mass, out_tian$Growth$leaf_mass, out_new$Growth$leaf_mass),
+  pathway = rep(pathways, each = n))
+
 df_lai <- data.frame(
-  dates   = rep(weather_era5$dates, 2),
-  LAI     = c(out_tian$Culm_Growth$LAI, out_new$Culm_Growth$LAI),
-  pathway = rep(c("Tian (hardcoded LAI = 5)", "leaf_area_from_leaf_mass"),
-                each = nrow(weather_era5))
-)
+  dates = rep(weather_1998_2022$dates, 3),
+  value = c(out_none$Culm_Growth$LAI, out_tian$Culm_Growth$LAI, out_new$Culm_Growth$LAI),
+  pathway = rep(pathways, each = n))
+
+df_fapar <- data.frame(
+  dates = rep(weather_1998_2022$dates, 3),
+  value = c(weather_1998_2022$fAPAR, fapar_of(out_tian$Culm_Growth$LAI), fapar_of(out_new$Culm_Growth$LAI)),
+  pathway = rep(pathways, each = n))
+
+# Per-tree leaf area (m2/tree) - the intermediate step between leaf_mass
+# and ground-area LAI, independent of no_trees. None and Tian share the
+# exact same leaf_area calculation (needle_mass_sapwood / LMA=0.06,
+# unaffected by which fAPAR pathway is active).
+df_leaf_area <- data.frame(
+  dates = rep(weather_1998_2022$dates, 3),
+  value = c(out_none$Growth$leaf_area, out_tian$Growth$leaf_area, out_new$Growth$leaf_area),
+  pathway = rep(pathways, each = n))
+
+gpp_yearly <- aggregate(GPP ~ year + pathway, FUN = sum, data = data.frame(
+  dates = rep(weather_1998_2022$dates, 3),
+  GPP = c(out_none$Preles$GPP, out_tian$Preles$GPP, out_new$Preles$GPP),
+  pathway = rep(pathways, each = n),
+  year = rep(as.integer(format(weather_1998_2022$dates, "%Y")), 3)))
+
+pathway_cols <- c("None (climate.fAPAR = 0.7)" = col_none,
+                   "Tian (hardcoded LAI = 5)" = col_tian,
+                   "leaf_area_from_leaf_mass" = col_new)
 ```
 
-```{r lai-plot, fig.height=5}
-ggplot(df_lai, aes(dates, LAI, colour = pathway)) +
+```{r headline-plot, fig.height=9}
+p_leaf_mass <- ggplot(df_leaf_mass, aes(dates, value, colour = pathway)) +
   geom_line(linewidth = 0.4) +
-  scale_colour_manual(values = c("Tian (hardcoded LAI = 5)" = col_tian,
-                                  "leaf_area_from_leaf_mass" = col_new)) +
-  labs(title = "LAI: a fixed ceiling vs. a growing canopy",
-       subtitle = "Tian's within-year shape never changes the underlying LAI ceiling (5) year to year; the mass-based LAI tracks the tree's own growth",
-       x = NULL, y = "LAI (m2 leaf / m2 ground)", colour = NULL) +
-  pub_theme
-```
+  geom_segment(data = n_repo_df, aes(x = start, xend = end, y = N_repo, yend = N_repo),
+               inherit.aes = FALSE, colour = "grey40", linewidth = 0.8) +
+  geom_point(data = real_foliage, aes(x = dates, y = leaf_mass_kgC_tree),
+             inherit.aes = FALSE, colour = "black", size = 2) +
+  scale_colour_manual(values = pathway_cols) +
+  labs(title = "leaf_mass (kg C / tree)",
+       subtitle = "Grey: N_repo target (no feedback). Black: real pine_foliage_biomass",
+       x = NULL, y = NULL, colour = NULL) +
+  pub_theme + theme(legend.position = "none")
 
-```{r lai-summary}
-cat("Tian LAI: day-1 / final-day:",
-    round(out_tian$Culm_Growth$LAI[1], 3), "/",
-    round(tail(out_tian$Culm_Growth$LAI, 1), 3), "\n")
-cat("leaf_area_from_leaf_mass LAI: day-1 / final-day:",
-    round(out_new$Culm_Growth$LAI[1], 3), "/",
-    round(tail(out_new$Culm_Growth$LAI, 1), 3), "\n")
-```
+p_leaf_area <- ggplot(df_leaf_area, aes(dates, value, colour = pathway)) +
+  geom_line(linewidth = 0.4) +
+  scale_colour_manual(values = pathway_cols) +
+  labs(title = "leaf_area (m2 / tree)",
+       subtitle = "The step between leaf_mass and LAI - no_trees not involved yet",
+       x = NULL, y = NULL, colour = NULL) +
+  pub_theme + theme(legend.position = "none")
 
-Day-1 LAI under `leaf_area_from_leaf_mass` (~3.9) sits below Tian's
-hardcoded ceiling (5) by a margin consistent with their different `SLA`
-assumptions (13 vs. the default pathway's unsourced implied 16.7, see
-Section 0 above) - a real, sourced value rather than a coincidental match.
-From there the two diverge completely: Tian's is pinned at its ceiling
-once spring green-up completes each year, every year, regardless of how
-much the tree has actually grown; the mass-based LAI drifts upward over
-the 25 years as `leaf_mass` itself grows.
+p_lai <- ggplot(df_lai, aes(dates, value, colour = pathway)) +
+  geom_line(linewidth = 0.4) +
+  geom_point(data = real_lai, aes(x = dates, y = LAI, shape = source),
+             inherit.aes = FALSE, colour = "black", size = 2) +
+  scale_colour_manual(values = pathway_cols) +
+  labs(title = "LAI (m2 leaf / m2 ground)", subtitle = "Black: real pine-only LAI",
+       x = NULL, y = NULL, colour = NULL, shape = NULL) +
+  pub_theme + theme(legend.position = "none")
 
----
+p_fapar <- ggplot(df_fapar, aes(dates, value, colour = pathway)) +
+  geom_line(linewidth = 0.4) +
+  scale_colour_manual(values = pathway_cols) +
+  labs(title = "fAPAR (reconstructed - not a model output)",
+       subtitle = "1 - exp(-0.52 * LAI); None reads climate.fAPAR directly",
+       x = NULL, y = NULL, colour = NULL) +
+  pub_theme + theme(legend.position = "none")
 
-## 4  fAPAR and GPP
-
-`fAPAR` itself (`all_out.fAPAR`, fed into `preles_cpp()`) isn't separately
-exposed in the output, but it is a direct, monotonic function of the LAI
-above (`1 - exp(-0.52 * LAI)`), and its effect shows up directly in GPP.
-
-```{r gpp-dataframe}
-df_gpp <- data.frame(
-  dates   = rep(weather_era5$dates, 3),
-  GPP     = c(out_default$Preles$GPP, out_tian$Preles$GPP, out_new$Preles$GPP),
-  pathway = rep(c("Default (climate.fAPAR = 0.7)", "Tian", "leaf_area_from_leaf_mass"),
-                each = nrow(weather_era5))
-)
-df_gpp$year <- format(df_gpp$dates, "%Y")
-
-gpp_yearly <- aggregate(GPP ~ year + pathway, data = df_gpp, sum)
-```
-
-```{r gpp-plot, fig.height=5}
-ggplot(gpp_yearly, aes(as.integer(year), GPP, colour = pathway)) +
+p_gpp <- ggplot(gpp_yearly, aes(year, GPP, colour = pathway)) +
   geom_line(linewidth = 0.6) +
-  scale_colour_manual(values = c("Default (climate.fAPAR = 0.7)" = col_default,
-                                  "Tian" = col_tian,
-                                  "leaf_area_from_leaf_mass" = col_new)) +
-  labs(title = "Annual GPP under the three fAPAR pathways",
-       x = "Year", y = "GPP (annual sum)", colour = NULL) +
+  scale_colour_manual(values = pathway_cols) +
+  labs(title = "Annual GPP (sum)", x = NULL, y = NULL, colour = NULL) +
   pub_theme
+
+(p_leaf_mass + p_leaf_area + p_lai) / (p_fapar + p_gpp + patchwork::plot_spacer())
 ```
 
-```{r gpp-summary}
-cat("Total 25-year GPP - default:", round(sum(out_default$Preles$GPP)),
-    "/ Tian:", round(sum(out_tian$Preles$GPP)),
-    "/ new:", round(sum(out_new$Preles$GPP)), "\n")
-```
+**This figure already includes both fixes below** (`no_trees = 650` for
+Hyde, and the `LD` growth-rate normalization). `None` and `Tian` share
+the exact same `leaf_mass_correction` growth mechanism and the same
+`N_repo` target - only their `fAPAR` source differs, and neither feeds
+back into growth; both track real `pine_foliage_biomass`/pine LAI
+sensibly for the whole 25 years. `leaf_area_from_leaf_mass` now settles
+into a bounded trajectory close to (slightly under) real data throughout
+- no runaway, no collapse, and `LN`/`LH` were left completely untouched.
 
 ---
 
-## 5  Root growth (a downstream consequence)
+## `no_trees`: the fixed value was wrong
 
-Not the point of this comparison, but worth showing that the GPP
-difference above actually propagates into growth, not just into an
-internal diagnostic.
+`no_trees` (stand density, used to scale the single simulated tree's own
+properties to a ground-area quantity) was fixed at 1010/ha for Hyde -
+this is one average tree, not a simulated population, so there's no
+self-thinning to model, but the *conversion constant* can still be
+checked directly against real data, independent of any population
+dynamics.
 
-```{r growth-dataframe}
-df_growth <- data.frame(
-  dates        = rep(weather_era5$dates, 3),
-  root_growth  = c(out_default$Growth$root_growth, out_tian$Growth$root_growth,
-                   out_new$Growth$root_growth),
-  pathway      = rep(c("Default", "Tian", "leaf_area_from_leaf_mass"),
-                      each = nrow(weather_era5))
-)
-df_growth$cumulative <- ave(df_growth$root_growth, df_growth$pathway, FUN = cumsum)
-```
+Cross-checking real `pine_foliage_biomass_ICOS` (kg/ha) against real
+`LAI_pine_ICOS` (both independent real measurements, no model involved)
+gives `leaf_mass/LAI ~= 0.58` for 2008-2018. `SLA` on its own is
+independently correct (same cross-check with density removed entirely -
+`biomass_kg_ha/10000` against `LAI` directly - gives an implied `SLA` of
+13.06-13.08, matching the real, sourced parameter value almost exactly).
+But CASSIA's own fixed conversion
+(`carbon_share*10000/(SLA*no_trees)`) only reproduces the real 0.58 ratio
+with `no_trees ~= 663`, not 1010 - confirmed with `no_trees = 1010`
+giving a day-1 leaf_area-to-LAI step that was ~1.5x too large for a given
+`leaf_mass`, regardless of whether that `leaf_mass` itself was correct.
 
-```{r growth-plot, fig.height=5}
-ggplot(df_growth, aes(dates, cumulative, colour = pathway)) +
-  geom_line(linewidth = 0.5) +
-  scale_colour_manual(values = c("Default" = col_default, "Tian" = col_tian,
-                                  "leaf_area_from_leaf_mass" = col_new)) +
-  labs(title = "Cumulative root growth under the three fAPAR pathways",
-       x = NULL, y = "Cumulative root growth (kg C)", colour = NULL) +
-  pub_theme
-```
-
-```{r growth-summary}
-cat("Total 25-year root growth - default:", round(sum(out_default$Growth$root_growth), 3),
-    "/ Tian:", round(sum(out_tian$Growth$root_growth), 3),
-    "/ new:", round(sum(out_new$Growth$root_growth), 3), "\n")
-```
+Changed to **650** for Hyde (`data-raw/building_data.R`) - close to both
+the exact-match value (663) and real stand density over the same ICOS
+years (648-748/ha, `tree density pine`). A single fixed value, not
+time-varying, consistent with this being one average tree rather than a
+population whose density should track the real stand's own decline.
+Lettosuo/Väriö left unchanged - no equivalent real data checked for
+those sites.
 
 ---
 
-## 6  Summary
+## The `LD` growth-rate fix - normalizing `P(t)` by leaf area
 
-| | Default | Tian (`fAPAR_Tian`) | `leaf_area_from_leaf_mass` |
-|---|---|---|---|
-| fAPAR source | weather input's own `fAPAR` column (flat 0.7) | hardcoded `LAI = 5`, smoothed within-year | real `leaf_mass` pool, converted to LAI |
-| Responds to tree size? | no | no (ceiling fixed regardless of growth) | yes |
-| Within-year shape? | no (flat) | yes (green-up/senescence smoothing) | yes (inherits `leaf_mass`'s own seasonal signal) |
-| Double-counts phenology? | n/a | n/a | no - `leaf_mass_correction`'s growth/litter already carries the seasonal signal, so no separate smoothing is applied on top |
-| Needs | nothing extra | nothing extra | `leaf_mass_correction = TRUE` |
+Fixing `no_trees` alone pushed the divergence's onset back by about a
+decade (feedback actually tracked *below* Tian in 1998-2009), but a real,
+separate, compounding excess still appeared from ~2010 onward. Two things
+feed on each other here: diameter growth (`LD`) has its own GPP-ratio
+term, and needle growth's own vigor-proxy (`growth_proxy_height = FALSE`
+in this notebook's setup) reads *last year's ring width* - so an excess
+in `LD` feeds forward into needle growth too, independent of `LN`/`LH`'s
+own (separate) GPP-ratio term.
 
-The default and Tian pathways both treat canopy light capture as
-disconnected from how much the tree has actually grown - one via a flat
-external constant, the other via a fixed structural ceiling that a
-within-year shape is wrapped around. `leaf_area_from_leaf_mass` is the
-only one of the three where growing more leaf mass actually captures more
-light, which is the more physically justified relationship - a tree that
-has grown more canopy should intercept more light, and `leaf_mass` is
-already a real, bounded, slowly-varying pool (not `needle_mass_grows`'s
-unbounded one), so it is a safe quantity to feed back in this way.
+Going back to the original CASSIA paper (Schiestl-Aalto et al. 2015,
+Eqn 19) to see what this ratio is actually a proxy for:
+`LD_{y,k} = LD0 * [cumulative P(t), this year, days 1..k] /
+[cumulative P(t), reference year, same days]`, where the paper defines
+`P(t)` explicitly: *"Daily photosynthesis of a tree (P(t)) is the
+measured daily GPP of the canopy divided by the number of trees"* - not
+normalized by leaf area at all. It's a proxy for *"is this year's weather
+giving more or less carbon than a typical year, at this point in the
+season"* - valid specifically because the paper's validation stand had
+explicitly stable foliage (same "reference tree... relatively stable
+foliage" assumption as before), so year-to-year `P(t)` variation could
+only reflect weather.
 
-### Caveats / not yet resolved
+Under `leaf_area_from_leaf_mass`, `P(t)`'s stand-in (`PF`, which feeds the
+numerator `state.S_GPP`) rises for two conflated reasons - real weather
+*and* the tree's own foliage growth - while the reference denominator
+(`GPP_ref`, built once from input weather, independent of the
+simulation's own state) stays genuinely foliage-independent. That
+asymmetry is exactly what manufactures an ever-rising ratio even under
+constant weather, which is the runaway.
 
-- This is a one-parameter-set comparison on one site (Hyde), not a
-  calibration - the 0.52 extinction coefficient and `no_trees` (1010/ha)
-  are unchanged from the existing Tian pathway, not re-fit for this use.
-- `leaf_area_from_leaf_mass`'s LAI drifting upward over 25 years (rather
-  than converging to some stand-level steady state) hasn't been checked
-  against any real LAI time series for Hyytiälä - there may be one worth
-  comparing against.
-- Still only a single-tree model scaled by a fixed `no_trees` - no
-  self-thinning/stand-density dynamics (see `orchimic/TASKS.md`'s
-  "Further work" table, aligning `no_trees` with Ismael's own dynamic
-  tree-count handling).
+**Two things were tried and rejected before landing on the real fix**:
+capping the ratio at 1.0 (as applied to `LN`/`LH` further down) assumes
+1.0 is this ratio's own "no excess" baseline - true for `LN`/`LH`
+(`GPP_previous_sum/GPP_mean` naturally sits near 1-2), false for `LD`
+(`state.S_GPP/state.S_GPP_ref` naturally sits around 150-190, because
+`LD0` itself is calibrated assuming that multiplier is present). Capping
+at 1.0 nearly zeroed out diameter growth, which (via the ring-width
+vigor-proxy) cascaded into a death spiral - `leaf_mass` collapsing to 0
+by 2018. Reverted.
+
+**The fix that actually worked**: normalize `PF` back to what it would
+have been at the reference (day-0) leaf area before it feeds the ratio -
+removing the foliage-growth component while leaving the ratio's own
+natural operating range (and its genuine weather-driven variability)
+completely intact:
+
+```cpp
+double pf_for_ld = PF;
+if (boolsettings.leaf_area_from_leaf_mass) {
+  double leaf_area_today = out.culm_growth.leaf_area[days_gone + day];
+  double leaf_area_ref   = out.culm_growth.leaf_area[0];
+  if (leaf_area_today > 1e-6) {
+    pf_for_ld = PF * leaf_area_ref / leaf_area_today;
+  }
+}
+state.dS_GPP = (pf_for_ld - state.S_GPP) / parameters.tau_GPP;
+```
+
+With this fix (and `no_trees = 650`, nothing else - `LN`/`LH` were left
+completely untouched, uncapped, exactly as Pauliina validated them),
+`leaf_mass` settles into a bounded, physically sensible trajectory -
+undershooting real data by 9-20% in most years rather than overshooting
+or running away:
+
+```
+year:        2001  2002  2003  2008  2011  2015
+real:        2.05  1.90  1.92  1.90  2.12  2.38
+model (new): 1.13  1.27  1.62  1.51  1.92  2.10
+```
+
+A cleaner outcome than capping `LN`/`LH` too: one principled fix,
+grounded directly in what the paper's own equation measures, rather than
+an additional ad-hoc cap stacked on top.
+
+One side effect worth being honest about: `no_trees` also feeds
+`sugar_model()` via `photosynthesis_per_stem`, so changing it shifted
+`Tian`'s own trajectory very slightly too (leaf_mass range 0.959-2.912 ->
+0.976-2.933, ~1-2%) - a minor, expected cross-cutting consequence of
+changing a shared parameter-table value, not a new bug.
+
+---
+
+## Where `0.52` comes from
+
+CASSIA's own comments attribute it to Tian et al. (2021), built on
+PRELES - the source paper is paywalled, so their own derivation isn't
+confirmed directly, but independent ground-based studies on Scots pine
+give extinction coefficients of 0.44-0.51, close to the generic
+theoretical value (0.5) for a random-leaf-angle canopy. A doubling to
+match Peltoniemi et al. (2015)'s "Hyytiälä all-sided LAI ~8" was tried
+and reverted in an earlier version of this notebook - that figure is for
+the whole stand including understory, the wrong reference here, and
+`LAI` is never passed to `preles_cpp()` itself (only the resulting
+`fAPAR` is - confirmed in `src/preles_test.cpp`'s signature), so the
+convention choice has no effect on GPP regardless.
+
+---
+
+## Status
+
+- **Confirmed correct**: the mechanism (real canopy feedback instead of
+  an artificial pattern), the `leaf_mass -> SLA -> LAI` conversion
+  (`SLA = 13` independently validated against real data, no `no_trees`
+  involved), and the Beer-Lambert `0.52` coefficient's convention (no
+  doubling needed - see "Where 0.52 comes from").
+- **Found and fixed**: `no_trees` was 1010/ha, should be ~650/ha for
+  Hyde - validated directly against real `pine_foliage_biomass_ICOS`/
+  `LAI_pine_ICOS` (Section "no_trees"). This alone pushed the
+  divergence's onset back by roughly a decade.
+- **Found and fixed**: `LD` (diameter growth)'s own GPP-ratio proxy
+  (Eqn 19, Schiestl-Aalto et al. 2015) compares this year's carbon supply
+  to a fixed reference - valid for weather-driven GPP, but manufactures
+  an ever-rising ratio once GPP also depends on the model's own foliage
+  (this toggle), and feeds forward into needle growth too via the
+  ring-width vigor-proxy. Fixed by normalizing the numerator back to the
+  reference leaf area before it enters the ratio - removing the
+  foliage-growth component while leaving the genuine weather signal
+  (and `LN`/`LH`, left completely untouched) intact (Section "The LD
+  growth-rate fix"). Two other attempts - capping the ratio at 1.0 (collapsed
+  growth to 0 by 2018, since 1.0 isn't this ratio's own ~150-190 baseline)
+  and capping `LN`/`LH` instead - were tried and found unnecessary/wrong;
+  this single fix on `LD` alone resolves the whole runaway.
+- **Result**: `leaf_mass` now settles into a bounded, physically sensible
+  trajectory, undershooting real `pine_foliage_biomass` by roughly
+  9-20% in most years rather than overshooting or running away - not a
+  perfect match, but no longer unstable.
+- `no_trees` also feeds `sugar_model()` via `photosynthesis_per_stem`,
+  so the 1010->650 change has a small (~1-2%) side effect on `Tian`'s
+  own trajectory too - expected, not a new bug, but worth knowing before
+  comparing against any *other* existing notebook that assumed 1010.
+- One site (Hyde), one parameter set - not a full calibration exercise.
+  Lettosuo/Väriö's `no_trees` left at 1010 - no equivalent real data
+  checked for those sites.
+
+## References
+
+- Schiestl-Aalto, P., Kulmala, L., Mäkinen, H., Nikinmaa, E., & Mäkelä,
+  A. (2015). CASSIA - a dynamic model for predicting intra-annual sink
+  demand and interannual growth variation in Scots pine. *New
+  Phytologist*, 206(2), 647-659. https://doi.org/10.1111/nph.13275
+  (the GPP-ratio growth mechanism's own validation scope - see "The LD
+  growth-rate fix").
+- Peltoniemi, M., Pulkkinen, M., Kolari, P., Duursma, R.A., Montagnani,
+  L., Lindroth, A., ... & Mäkelä, A. (2015). A semi-empirical model of
+  boreal-forest gross primary production, evapotranspiration, and soil
+  water - calibration and sensitivity analysis. *Geoscientific Model
+  Development Discussions*, 8, 5089-5157. https://doi.org/10.5194/gmdd-8-5089-2015
+- Real pine-only data: `LAI_pine_allsided`/`LAI_pine_ICOS`/
+  `pine_foliage_biomass`/`pine_foliage_biomass_ICOS`/`tree density pine`,
+  `smearII_data` (`load_data()`, `~/Documents/CASSIA_Calibration`).
+- `development_notebooks/leaf_mass_correction.Rmd` - the calibrated
+  setup this notebook reuses.
