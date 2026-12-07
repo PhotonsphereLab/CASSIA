@@ -7,7 +7,7 @@
 CASSIA_cpp(
   weather,
   site,
-  GPP_ref_in = GPP_ref,
+  GPP_ref_in = build_gpp_ref(weather, pPREL, preles),
   ratio_sugar = c(11, 1/3, 11, 11),
   tau.myco = 3,
   tau.t.needles = 3,
@@ -41,7 +41,6 @@ CASSIA_cpp(
   driver_N = c(1, 1),
   driver_H = c(0, 2),
   driver_D = c(1, 1),
-  trees_grow = FALSE,
   growth_decreases = FALSE,
   needle_mass_grows = FALSE,
   pipe_model_correction = FALSE,
@@ -50,6 +49,7 @@ CASSIA_cpp(
   root_leaf_correction = FALSE,
   root_turnover = FALSE,
   leaf_mass_correction = FALSE,
+  leaf_area_from_leaf_mass = FALSE,
   cone_turnover = FALSE,
   phloem_trigger = FALSE,
   mycorrhiza = TRUE,
@@ -69,10 +69,9 @@ CASSIA_cpp(
   s.D0 = 79,
   s.H0 = 1,
   growth_photo_coef = 1,
-  needle_mass_in = 4.467638,
+  needle_mass_in = 0,
   Throughfall = 1,
   trenching_year = NA,
-  nitrogen_balance = 25,
   nitrogen_change = FALSE,
   nitrogen_contrast = FALSE,
   surplus_c = FALSE,
@@ -81,7 +80,8 @@ CASSIA_cpp(
   fAPAR_Tian = FALSE,
   phydro = FALSE,
   preles = FALSE,
-  tests = FALSE
+  tests = FALSE,
+  .return_run = FALSE
 )
 }
 \arguments{
@@ -134,8 +134,18 @@ Optional regardless of sub-model:
 (Hyytiälä), \code{"Lettosuo"}, or \code{"HF_China"}. Add new sites by
 extending the \code{parameters_p} dataframe.}
 
-\item{GPP_ref_in}{Reference GPP table used when \code{LN_estim = TRUE}.
-Defaults to the built-in \code{GPP_ref}.}
+\item{GPP_ref_in}{Reference GPP table used by \code{LD_estim}'s
+diameter-growth GPP-scaling term (and by \code{LN_estim}, if that's
+enabled). Defaults to \code{\link{build_gpp_ref}(weather, pPREL, preles)}
+- when \code{preles = TRUE}, a 365-day climatology built from the real
+site-specific \code{pPREL} run over the \code{weather} actually
+supplied to this call, rather than a fixed reference borrowed from a
+different site/year; otherwise (SPP/p-hydro runs) the original
+built-in \code{GPP_ref}, since those pathways don't use PRELES to
+produce GPP at all - building a PRELES-based reference for them would
+compare against a photosynthesis mechanism that isn't actually driving
+growth in that call. Pass your own 365-length vector to override either
+way.}
 
 \item{ratio_sugar}{Numeric vector (length 4). Concentration difference ratios
 between organs used in the sugar transfer model. Default
@@ -258,10 +268,6 @@ height growth. Default \code{c(0, 2)}.}
 \item{driver_D}{Numeric vector of length 2. Scaling parameters controlling
 diameter growth. Default \code{c(1, 1)}.}
 
-\item{trees_grow}{Logical. If \code{TRUE}, D0 and h0 are updated
-year-to-year from modelled growth. Automatically \code{TRUE} when
-\code{xylogenesis = TRUE}. Default \code{FALSE}.}
-
 \item{growth_decreases}{Logical. If \code{TRUE}, height and diameter growth
 coefficients decline linearly from 1997 to 2020. Default \code{FALSE}.}
 
@@ -271,12 +277,14 @@ needle mass is fixed after the first iteration.}
 
 \item{pipe_model_correction}{Logical. Convenience shortcut: if
 \code{TRUE}, ORs \code{height_diameter_correction},
-\code{root_leaf_correction}, and \code{leaf_mass_correction} all on
-together - the three Mäkelä (1999)/Mäkelä & Valentine (2020)
-pipe-model-family structural-balance corrections. Only ever turns
+\code{root_leaf_correction}, \code{leaf_mass_correction}, and
+\code{leaf_area_from_leaf_mass} all on together - the three Mäkelä
+(1999)/Mäkelä & Valentine (2020) pipe-model-family structural-balance
+corrections, plus the canopy-feedback toggle that is only meaningful
+paired with \code{leaf_mass_correction} anyway. Only ever turns
 these ON, never off - setting \code{pipe_model_correction = TRUE}
 alongside e.g. \code{leaf_mass_correction = FALSE} still leaves
-\code{leaf_mass_correction} active. Each of the three remains fully
+\code{leaf_mass_correction} active. Each remains fully
 independently settable, so existing calls that enable only one of
 them in isolation (e.g. \code{height_diameter_correction} alone, as
 in \code{height_correction.Rmd}/\code{nitrogen_scenarios.Rmd}) are
@@ -362,19 +370,24 @@ memoryless annually-reset default. Default \code{FALSE}.}
 biomass (\code{culm_growth_roots}/\code{culm_growth_mycorrhiza}) lose
 a daily fraction to litter, logged separately in
 \code{culm_growth_root_litter}/\code{culm_growth_mycorrhiza_litter}.
-Uses the same senescence signal as leaf area's own cohort turnover
-(\code{photosynthesis$fS}, sticky once it first reaches 1 after day
-50 of the year, same as \code{fAPAR_and_LAI.cpp}), but is not a
-literal copy of that formula - see \code{actual_growth.cpp} for why.
-When \code{root_leaf_correction} is also \code{TRUE}, root litter (not
-mycorrhiza litter - no pipe-model analogue exists for mycorrhiza) gets
-an additional symmetric, uncapped boost/damping toward the same
-Eq. 4.13 target, mirroring \code{leaf_mass_correction}'s own needle
-litter boost - sheds faster once roots have overgrown the target,
-slower while undergrown. A first-pass mechanism: the turnover-time
-constant is an uncalibrated placeholder (3 years, matching needle
-longevity's default), not yet \code{parameters$root_lifetime}
-(unpopulated for this site). Default \code{FALSE}.}
+Litter is spread evenly over a fixed day 121-303 (1 May-30 Oct) window
+(Ding et al. 2020's Scots pine root-elongation window; no empirical
+root-litter *timing* signal exists, see \code{actual_growth.cpp}), zero
+outside it. The annual total is \code{1/parameters$root_lifetime} of
+the standing root pool and, separately,
+\code{1/parameters$mycorrhiza_turnover_years} of the standing
+mycorrhiza pool - two independent rates, not one shared rate, since the
+fungal partner's own tissue turns over markedly faster than root tissue
+(Meyer et al. 2010's extraradical-mycelium turnover; see
+\code{data-raw/building_data.R}). \code{root_lifetime} is the same
+parameter \code{root_as_Ding = FALSE}'s growth-rate formula uses, so
+changing it affects both. When \code{root_leaf_correction} is also
+\code{TRUE}, root litter (not mycorrhiza litter - no pipe-model
+analogue exists for mycorrhiza) gets an additional symmetric, uncapped
+boost/damping toward the same Eq. 4.13 target, mirroring
+\code{leaf_mass_correction}'s own needle litter boost - sheds faster
+once roots have overgrown the target, slower while undergrown. Default
+\code{FALSE}.}
 
 \item{leaf_mass_correction}{Logical. If \code{TRUE}, needle
 \code{leaf_mass} becomes a genuinely accumulating pool (growth via
@@ -401,6 +414,50 @@ magnitude to real needle-cohort growth rather than Repola's
 prediction directly - this doc describes the mechanism as
 originally designed; see \code{growth.cpp}/\code{actual_growth.cpp}
 for the current formula.}
+
+\item{leaf_area_from_leaf_mass}{Logical. If \code{TRUE}, \code{leaf_area}
+(sapwood/xylem/phloem allocation) is derived from
+\code{leaf_mass_correction}'s own accumulating \code{leaf_mass} pool
+(the previous day's value, converted from kg C back to dry mass, then
+to area via the real, sourced \code{SLA} parameter - ICOS 2018,
+\code{data-raw/building_data.R} - rather than the unsourced local
+constant the default pathway uses; scoped to this path only, so the
+default pathway's sapwood/xylem/phloem outputs are untouched) instead
+of from Repola's allometric needle-mass target recomputed fresh each
+day. Also redirects \code{fAPAR} itself: instead of
+\code{fAPAR_Tian}'s artificial within-year pattern (a fixed LAI
+constant smoothed to give it a seasonal shape), fAPAR is computed via
+the same Beer-Lambert relation (same \code{0.52} coefficient) from
+this real \code{leaf_area} converted to a per-ground-area LAI via
+\code{no_trees} - genuine canopy feedback, since \code{leaf_mass}
+already carries its own real seasonal growth/senescence signal and
+Tian's smoothing would double-count it. \code{LAI} is not doubled to
+an "all-sided" convention - the project's own calibration data has
+real pine-only \code{LAI_pine_allsided}/\code{LAI_pine_ICOS}
+measurements (\code{~/Documents/CASSIA_Calibration}) in the same
+half-total convention \code{SLA} already produces; a commonly-quoted
+Hyytiälä "all-sided LAI ~8" figure (Peltoniemi et al. 2015) is for
+the whole stand including understory, not pine alone, so is not the
+right comparison here. Takes priority over
+\code{fAPAR_Tian} whenever both are set. Only meaningful when
+\code{leaf_mass_correction = TRUE}
+(otherwise \code{leaf_mass} is just that same Repola-based value) -
+not implied by setting that argument alone, but \code{TRUE}
+automatically whenever \code{pipe_model_correction = TRUE} (which
+already implies \code{leaf_mass_correction} too - see that
+argument's own doc); stays independently settable on top of either.
+Also gates a normalization in
+diameter growth's own GPP-ratio term (\code{LD}, Eqn 19 of
+Schiestl-Aalto et al. 2015): that ratio compares the current year's
+carbon supply against a fixed reference, valid only when GPP is
+weather-driven - once this toggle makes GPP foliage-driven instead,
+the ratio would otherwise inflate purely from the tree's own growth
+(confirmed a real, compounding runaway, see
+\code{development_notebooks/fapar_leaf_area_comparison.Rmd}).
+\code{PF} is normalized back to the reference (day-0) leaf area
+before entering that ratio, removing the foliage-growth component
+while leaving genuine weather-driven variation (and \code{LN}/
+\code{LH}, left untouched) intact. Default \code{FALSE}.}
 
 \item{cone_turnover}{Logical. If \code{TRUE}, cone litter
 (\code{cone_litter}/\code{culm_growth_cone_litter}) follows a
@@ -482,16 +539,14 @@ growth (default 79, approx. March 20; valid for Finland).}
 \item{growth_photo_coef}{Numeric. Direct photosynthesis growth coefficient
 override. Default \code{1} (no override).}
 
-\item{needle_mass_in}{Numeric. Initial needle mass (kg C). Default
-\code{4.467638} (calibrated for Hyytiälä).}
+\item{needle_mass_in}{Numeric. Initial needle mass (kg C), overriding the
+allometric Repola estimate from \code{D0}/\code{h0}. Default \code{0}
+(derive it from Repola instead of using a fixed value).}
 
 \item{Throughfall}{Numeric. Throughfall fraction. Default \code{1}.}
 
 \item{trenching_year}{Integer or \code{NA}. Year to apply trenching
 (mycorrhiza cut-off). Default \code{NA}.}
-
-\item{nitrogen_balance}{Numeric. Baseline nitrogen balance value.
-Default \code{25}.}
 
 \item{nitrogen_change}{Logical. Enable nitrogen addition/change treatment.
 Default \code{FALSE}.}
@@ -520,6 +575,9 @@ Default \code{FALSE}. Automatically set to \code{TRUE} (with
 \code{FALSE}) when \code{myco_model = TRUE}.}
 
 \item{tests}{Logical. Enable internal diagnostic tests. Default \code{FALSE}.}
+
+\item{.return_run}{Logical. Internal: return a step-wise run handle instead of running
+(used by \code{\link{cassia_init}}). Default \code{FALSE}.}
 }
 \value{
 A named list with three elements:

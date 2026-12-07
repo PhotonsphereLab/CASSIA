@@ -163,12 +163,14 @@
 #'   needle mass is fixed after the first iteration.
 #' @param pipe_model_correction Logical. Convenience shortcut: if
 #'   \code{TRUE}, ORs \code{height_diameter_correction},
-#'   \code{root_leaf_correction}, and \code{leaf_mass_correction} all on
-#'   together - the three Mäkelä (1999)/Mäkelä & Valentine (2020)
-#'   pipe-model-family structural-balance corrections. Only ever turns
+#'   \code{root_leaf_correction}, \code{leaf_mass_correction}, and
+#'   \code{leaf_area_from_leaf_mass} all on together - the three Mäkelä
+#'   (1999)/Mäkelä & Valentine (2020) pipe-model-family structural-balance
+#'   corrections, plus the canopy-feedback toggle that is only meaningful
+#'   paired with \code{leaf_mass_correction} anyway. Only ever turns
 #'   these ON, never off - setting \code{pipe_model_correction = TRUE}
 #'   alongside e.g. \code{leaf_mass_correction = FALSE} still leaves
-#'   \code{leaf_mass_correction} active. Each of the three remains fully
+#'   \code{leaf_mass_correction} active. Each remains fully
 #'   independently settable, so existing calls that enable only one of
 #'   them in isolation (e.g. \code{height_diameter_correction} alone, as
 #'   in \code{height_correction.Rmd}/\code{nitrogen_scenarios.Rmd}) are
@@ -320,8 +322,22 @@
 #'   \code{fAPAR_Tian} whenever both are set. Only meaningful when
 #'   \code{leaf_mass_correction = TRUE}
 #'   (otherwise \code{leaf_mass} is just that same Repola-based value) -
-#'   not implied by it, and not folded into \code{pipe_model_correction},
-#'   so it stays its own opt-in switch. Default \code{FALSE}.
+#'   not implied by setting that argument alone, but \code{TRUE}
+#'   automatically whenever \code{pipe_model_correction = TRUE} (which
+#'   already implies \code{leaf_mass_correction} too - see that
+#'   argument's own doc); stays independently settable on top of either.
+#'   Also gates a normalization in
+#'   diameter growth's own GPP-ratio term (\code{LD}, Eqn 19 of
+#'   Schiestl-Aalto et al. 2015): that ratio compares the current year's
+#'   carbon supply against a fixed reference, valid only when GPP is
+#'   weather-driven - once this toggle makes GPP foliage-driven instead,
+#'   the ratio would otherwise inflate purely from the tree's own growth
+#'   (confirmed a real, compounding runaway, see
+#'   \code{development_notebooks/fapar_leaf_area_comparison.Rmd}).
+#'   \code{PF} is normalized back to the reference (day-0) leaf area
+#'   before entering that ratio, removing the foliage-growth component
+#'   while leaving genuine weather-driven variation (and \code{LN}/
+#'   \code{LH}, left untouched) intact. Default \code{FALSE}.
 #' @param cone_turnover Logical. If \code{TRUE}, cone litter
 #'   (\code{cone_litter}/\code{culm_growth_cone_litter}) follows a
 #'   masting cycle: standing cone biomass (\code{cone_biomass_standing})
@@ -540,13 +556,13 @@ CASSIA_cpp <- function(
 
     growth_decreases = FALSE,			# the height and diameter growth (alfa_S and alfaD) decrease during the simulation
     needle_mass_grows = FALSE,		# Is needle mass dynamic i.e. the modelled growth is also respiring etc and following for some years? If true, note that root mass is related to needle mass
-    pipe_model_correction = FALSE,       # Convenience shortcut: TRUE ORs height_diameter_correction, root_leaf_correction, and leaf_mass_correction all on together - the three Makela & Valentine pipe-model-family corrections. Does not turn any of them OFF if already TRUE individually, and leaves them fully independently settable - see roxygen doc
+    pipe_model_correction = FALSE,       # Convenience shortcut: TRUE ORs height_diameter_correction, root_leaf_correction, leaf_mass_correction, and leaf_area_from_leaf_mass all on together - the three Makela & Valentine pipe-model-family corrections plus the canopy-feedback toggle that's only meaningful with leaf_mass_correction anyway. Does not turn any of them OFF if already TRUE individually, and leaves them fully independently settable - see roxygen doc
     height_diameter_correction = FALSE,  # Makela (1999) structural-balance control, damping-only, height referenced against diameter (not the reverse - see roxygen doc)
     growth_proxy_height = TRUE,          # Needle growth's lagged vigor signal: TRUE = last year's height growth (h_increment, unchanged), FALSE = last year's ring width growth (d_increment) instead - see roxygen doc
     root_leaf_correction = FALSE,        # Makela & Valentine (2020) pipe-model control (Eq. 4.13, Wr=alpha_r*Wf), damping-only, roots referenced against leaf MASS - recomputed yearly not daily (see roxygen doc); alpha_r=0.47 is PREBAS/CROBAS's alfar3 (Scots pine, site type 3), not yet Hyde-validated
     root_turnover = FALSE,               # Root/mycorrhiza litter, driven by the same fS senescence signal as leaf area's own turnover (not a literal copy - see roxygen doc); turnover-time constant is an uncalibrated placeholder; root litter gets an extra pipe-model boost/damp when root_leaf_correction is also TRUE
     leaf_mass_correction = FALSE,        # Makela (1999) structural-balance control, damping-only, needle leaf_mass referenced against Repola's own prediction - replaces the memoryless annual-reset formula with a genuine accumulating pool, litter via fS^2 bell curve (see roxygen doc)
-    leaf_area_from_leaf_mass = FALSE,    # leaf_area (sapwood/xylem/phloem allocation) and fAPAR itself (replacing fAPAR_Tian's artificial pattern) normally track Repola's needle-mass target / a fixed LAI constant instead of leaf_mass_correction's own real pool; TRUE switches both to that pool's (yesterday's) value - only meaningful paired with leaf_mass_correction = TRUE (see roxygen doc)
+    leaf_area_from_leaf_mass = FALSE,    # leaf_area (sapwood/xylem/phloem allocation) and fAPAR itself (replacing fAPAR_Tian's artificial pattern) normally track Repola's needle-mass target / a fixed LAI constant instead of leaf_mass_correction's own real pool; TRUE switches both to that pool's (yesterday's) value - only meaningful paired with leaf_mass_correction = TRUE, and automatically TRUE whenever pipe_model_correction = TRUE (see roxygen doc)
     cone_turnover = FALSE,               # Cone litter, masting cycle driven by real bud growth, independent of leaf_mass_correction (split out 2026-11-10 - see roxygen doc); masting period/shed fraction are both uncalibrated placeholders
     # tau_H/tau_R/tau_N, sLc_litter, and theta_N_*/retrans_* all moved into
     # `parameters` (parameters_p), 2026-11-09 - see @param parameters above
@@ -613,6 +629,15 @@ CASSIA_cpp <- function(
   height_diameter_correction = height_diameter_correction || pipe_model_correction
   root_leaf_correction       = root_leaf_correction       || pipe_model_correction
   leaf_mass_correction       = leaf_mass_correction       || pipe_model_correction
+
+  # leaf_area_from_leaf_mass added to the bundle (2026-12-07): only
+  # meaningful paired with leaf_mass_correction = TRUE anyway (just set
+  # above), and now validated - see
+  # development_notebooks/fapar_leaf_area_comparison.Rmd for the fixes
+  # (no_trees, the LD growth-rate normalization) that made it a sound
+  # default rather than an experimental opt-in. Same convenience-OR
+  # semantics as the other three: only ever turns it on, never off.
+  leaf_area_from_leaf_mass = leaf_area_from_leaf_mass || pipe_model_correction
 
   # growth_proxy_height goes the OTHER direction: pipe_model_correction
   # forces it OFF (diameter), never back on, since
