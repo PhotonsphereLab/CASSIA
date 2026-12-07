@@ -400,15 +400,28 @@ parameters_p[99,] <- c(25, 25, 25) # nitrogen_balance0
 # exists anywhere in this codebase). Moved here from being a bare
 # `no_trees = 1010` default on CASSIA_cpp() itself, for the same reason
 # nitrogen_balance0 was - the one stand-level initial value not living in
-# this table alongside every other site-specific parameter. Same value
-# (1010) applied to all three sites, matching the prior default. HF_China's
+# this table alongside every other site-specific parameter. HF_China's
 # previous `if (site == "HF_China") no_trees <- 1044` override is not
 # replicated here - `site` was never actually used to select a parameter-
 # table column for anything else either (every parameter always reads
 # position 1 regardless), so that override was already an inconsistent
 # special case; override `no_trees` the same way as any other parameter if
 # running that site (no column for it exists in this table at all).
-parameters_p[100,] <- c(1010, 1010, 1010) # no_trees
+#
+# Hyde changed 1010 -> 650 (2026-12-07): cross-checked directly against
+# real data - real pine_foliage_biomass_ICOS (kg/ha) divided by real
+# LAI_pine_ICOS (both independent smearII_data measurements, no model
+# involved) gives leaf_mass/LAI ~= 0.58 (2008-2018); CASSIA's own fixed
+# conversion (carbon_share*10000/(SLA*no_trees)) only reproduces that with
+# no_trees ~= 663, not 1010 - confirmed via
+# development_notebooks/fapar_leaf_area_comparison.Rmd. 650 also sits
+# close to real stand density over the same ICOS years (648-748/ha,
+# `tree density pine`, smearII_data). A single fixed value, not
+# time-varying - this is one average tree with no self-thinning/
+# competition modeled, not a population whose density should track the
+# real stand's own decline over time. Lettosuo/Väriö left at 1010 -
+# no equivalent real data checked for those sites.
+parameters_p[100,] <- c(650, 1010, 1010) # no_trees
 
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
