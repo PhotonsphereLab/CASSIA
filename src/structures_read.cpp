@@ -299,6 +299,8 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.nitrogen_balance0 = temp131b[0];
   std::vector<double> temp131c = input_parameters["no_trees"];
   out.no_trees = temp131c[0];
+  std::vector<double> temp131d = input_parameters["mycorrhized_fraction"];
+  out.mycorrhized_fraction = temp131d[0];
   std::vector<double> temp132 = input_parameters["theta_N_needles"];
   out.theta_N_needles = temp132[0];
   std::vector<double> temp133 = input_parameters["theta_N_roots"];

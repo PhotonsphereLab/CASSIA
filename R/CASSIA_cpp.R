@@ -353,9 +353,15 @@
 #'   \code{organ_level_sugar = TRUE}). Default \code{FALSE}. Automatically set
 #'   to \code{FALSE} when \code{organ_level_sugar = FALSE} or
 #'   \code{xylogenesis = TRUE}.
-#' @param mycorrhiza Logical. If \code{TRUE} (default), carbon allocation to
-#'   mycorrhiza is included. Automatically \code{FALSE} when
-#'   \code{organ_level_sugar = TRUE} or \code{xylogenesis = TRUE}.
+#' @param mycorrhiza Logical. If \code{TRUE} (default), a fungal partner is
+#'   present: the day's realized sugar investment (both the phenology-driven
+#'   organ-level/whole-tree allocation and, when \code{organ_level_sugar =
+#'   TRUE}, any excess sugar exported above per-organ storage capacity) is
+#'   routed to the mycorrhiza, ectomycorrhizal N uptake/transfer is computed,
+#'   and root N-uptake capacity is reduced to the non-colonized root fraction
+#'   (\code{1 - parameters$mycorrhized_fraction}). If \code{FALSE}, that same
+#'   carbon is exuded straight to the soil instead (\code{sugar_to_soil}
+#'   output) and the full root system does its own direct N uptake.
 #' @param root_as_Ding Logical. If \code{TRUE} (default), root growth follows
 #'   Ding et al. (2020) with fibrous/non-fibrous root stages.
 #' @param organ_level_sugar Logical. If \code{TRUE}, uses the organ-level sugar

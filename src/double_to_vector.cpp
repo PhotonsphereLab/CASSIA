@@ -71,6 +71,7 @@ void log_sugar(int day,
   out.sugar_vector.xylem_st[days_gone + day]    = sugar.xylem_st;
   out.sugar_vector.surplus[days_gone + day]     = sugar.surplus;
   out.sugar_vector.to_mycorrhiza[days_gone + day] = sugar.mycorrhiza;
+  out.sugar_vector.to_soil[days_gone + day]       = sugar.soil;
 
   // Total sugar
   out.sugar[days_gone + day] = sugar.needles + sugar.phloem + sugar.roots + sugar.xylem_sh + sugar.xylem_st;

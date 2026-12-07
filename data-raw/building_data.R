@@ -423,6 +423,16 @@ parameters_p[99,] <- c(25, 25, 25) # nitrogen_balance0
 # no equivalent real data checked for those sites.
 parameters_p[100,] <- c(650, 1010, 1010) # no_trees
 
+# Row 101 (2026-12-07): mycorrhized_fraction - fraction of the fine-root
+# system colonized by ectomycorrhizal fungi (sugar_model.cpp's
+# nitrogen_uptake()). Helmisaari et al. (2009, Tree Physiology 29:
+# 445-456) - boreal Scots pine/Norway spruce sites including Juupajoki
+# (Hyytiälä's own municipality): "all the short roots... were EcM",
+# ">90% of all root tips in the organic layer were mycorrhizal". Same
+# value applied to all three sites - no site-specific colonization data
+# checked.
+parameters_p[101,] <- c(0.90, 0.90, 0.90) # mycorrhized_fraction
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -436,7 +446,8 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "tau_H", "tau_R", "tau_N", "sLc_litter", "theta_N_needles", "theta_N_roots", "theta_N_myco",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
-"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0", "no_trees")
+"theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0", "no_trees",
+"mycorrhized_fraction")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

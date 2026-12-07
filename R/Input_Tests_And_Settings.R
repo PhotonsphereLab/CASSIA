@@ -19,11 +19,6 @@ update_model_settings <- function(settings) {
     }
   }
 
-  if (settings$organ_level_sugar && settings$mycorrhiza) {
-    settings$mycorrhiza <- FALSE
-    warning("mycorrhiza set to FALSE as it's included explicitly in the organ-level sugar model.")
-  }
-
   if (!settings$organ_level_sugar && settings$phloem_trigger) {
     settings$phloem_trigger <- FALSE
     warning("phloem_trigger set to FALSE as this feature requires the organ-level sugar model.")
@@ -31,9 +26,8 @@ update_model_settings <- function(settings) {
 
   if (settings$xylogenesis) {
     settings$LN_estim <- FALSE
-    settings$mycorrhiza <- FALSE
     settings$phloem_trigger <- FALSE
-    warning("xylogenesis is TRUE: LN.estim, mycorrhiza, and phloem.trigger adjusted accordingly.")
+    warning("xylogenesis is TRUE: LN.estim and phloem.trigger adjusted accordingly.")
   }
 
   return(settings)

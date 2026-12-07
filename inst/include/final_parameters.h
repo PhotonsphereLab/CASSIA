@@ -239,6 +239,20 @@ struct CASSIA_parameters {
   // not-really-`site`-selected parameter already has to be handled.
   double no_trees;
 
+  // Fraction of the fine-root system colonized by ectomycorrhizal fungi
+  // (sugar_model.cpp's nitrogen_uptake()) - when boolsettings.mycorrhiza
+  // is TRUE, only the non-colonized (1 - mycorrhized_fraction) share of
+  // root_biomass does its own direct N uptake, since the colonized share
+  // relies on the fungal partner instead; when mycorrhiza is FALSE, the
+  // full root system does its own uptake (no fungus to defer to) and
+  // mycorrhized_fraction has no effect. Helmisaari et al. (2009, Tree
+  // Physiology 29:445-456) - boreal Scots pine/Norway spruce sites
+  // (including Juupajoki, Hyytiälä's own municipality): "all the short
+  // roots... were EcM", ">90% of all root tips in the organic layer were
+  // mycorrhizal". Same value applied to all three sites - no site-
+  // specific colonization data checked.
+  double mycorrhized_fraction;
+
   // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
   // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
   // mass (the literature's own units); see data-raw/building_data.R.

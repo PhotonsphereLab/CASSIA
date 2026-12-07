@@ -52,6 +52,7 @@ Rcpp::DataFrame createSugarDataFrame(const output_vector& out) {
   lst.push_back(out.sugar_vector.xylem_st, "sugar_xylem_st");
   lst.push_back(out.sugar_vector.roots, "sugar_roots");
   lst.push_back(out.sugar_vector.to_mycorrhiza, "sugar_to_mycorrhiza");
+  lst.push_back(out.sugar_vector.to_soil, "sugar_to_soil");
   lst.push_back(out.sugar_vector.surplus, "sugar_out_surplus");
   lst.push_back(out.storage_term_vector.needles, "storage_term_needles");
   lst.push_back(out.storage_term_vector.phloem, "storage_term_phloem");
@@ -193,6 +194,7 @@ void printOutputVectorSizes(const output_vector& out) {
   std::cout << "sugar_vector.xylem_st: " << out.sugar_vector.xylem_st.size() << std::endl;
   std::cout << "sugar_vector.roots: " << out.sugar_vector.roots.size() << std::endl;
   std::cout << "sugar_vector.to_mycorrhiza: " << out.sugar_vector.to_mycorrhiza.size() << std::endl;
+  std::cout << "sugar_vector.to_soil: " << out.sugar_vector.to_soil.size() << std::endl;
   std::cout << "sugar_vector.surplus: " << out.sugar_vector.surplus.size() << std::endl;
   std::cout << "storage_term_vector.phloem: " << out.storage_term_vector.phloem.size() << std::endl;
   std::cout << "storage_term_vector.xylem_sh: " << out.storage_term_vector.xylem_sh.size() << std::endl;

@@ -832,6 +832,7 @@ static void cassia_step(CassiaRun& run) {
                     nitrogen_change,
                     nitrogen_contrast,
                     TRUE,
+                    boolsettings.mycorrhiza,
                     surplus_c,
                     tree_alive,
                     boolsettings.organ_level_sugar,

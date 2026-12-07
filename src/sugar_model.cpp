@@ -190,7 +190,9 @@ uptake_structre nitrogen_uptake(double N,
                                 double mycorrhizal_biomass,
                                 double root_biomass,
                                 double mycorrhizal_nitrogen_demand,
-                                bool mycorrhiza_passive) {
+                                bool mycorrhiza_passive,
+                                bool mycorrhiza_on,
+                                double mycorrhized_fraction) {
 
   double uptake_capacity_constant = 0.1;
   double root_exploration = 0.0017;
@@ -209,17 +211,32 @@ uptake_structre nitrogen_uptake(double N,
    */
   double effective_soil_depth = 0.25; // m, Franklin (2014) SI Table S1
 
-  double ectomycorrhizal_uptake_capacity = mycorrhizal_biomass * (uptake_capacity_constant * N * mycelial_exploration)/(uptake_capacity_constant + N * mycelial_exploration);
-  double ectomycorrhizal_uptake = ectomycorrhizal_uptake_capacity * (N * effective_soil_depth) / (ectomycorrhizal_uptake_capacity + N * effective_soil_depth);
+  // mycorrhiza_on (2026-12-07, Settings.mycorrhiza - previously read but
+  // never actually checked anywhere in src/*.cpp, a dead toggle): when
+  // FALSE, there is no fungal partner at all, so ectomycorrhizal uptake/
+  // transfer are both zero and the full root system does its own direct
+  // uptake. When TRUE, only the non-colonized (1 - mycorrhized_fraction)
+  // share of root_biomass does its own uptake - the colonized share
+  // relies on the fungus instead (Helmisaari et al. 2009, see
+  // final_parameters.h's mycorrhized_fraction comment).
+  double ectomycorrhizal_uptake_capacity = mycorrhiza_on
+    ? mycorrhizal_biomass * (uptake_capacity_constant * N * mycelial_exploration)/(uptake_capacity_constant + N * mycelial_exploration)
+    : 0.0;
+  double ectomycorrhizal_uptake = mycorrhiza_on
+    ? ectomycorrhizal_uptake_capacity * (N * effective_soil_depth) / (ectomycorrhizal_uptake_capacity + N * effective_soil_depth)
+    : 0.0;
 
-  double root_uptake_capacity = root_biomass * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
+  double root_uptake_fraction = mycorrhiza_on ? (1.0 - mycorrhized_fraction) : 1.0;
+  double root_uptake_capacity = root_uptake_fraction * root_biomass * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
   double root_uptake = root_uptake_capacity * (N * effective_soil_depth) / (root_uptake_capacity + N * effective_soil_depth);
 
-  double ectomycorrhizal_transfer;
-  if (mycorrhiza_passive) {
-    ectomycorrhizal_transfer = nitrogen_transfer_from_mycorrhiza(sugar_to_mycorrhiza, 0.00005) * ectomycorrhizal_uptake;
-  } else {
-    std::cout << "Write this :)\n";
+  double ectomycorrhizal_transfer = 0.0;
+  if (mycorrhiza_on) {
+    if (mycorrhiza_passive) {
+      ectomycorrhizal_transfer = nitrogen_transfer_from_mycorrhiza(sugar_to_mycorrhiza, 0.00005) * ectomycorrhizal_uptake;
+    } else {
+      std::cout << "Write this :)\n";
+    }
   }
 
   double free_sugar_percentage = surplus_sugar/(surplus_sugar + sugar_to_mycorrhiza + 1e-10);
@@ -330,6 +347,7 @@ void sugar_model(int day,
                  bool nitrogen_change,
                  bool nitrogen_contrast,
                  bool mycorrhiza_passive,
+                 bool mycorrhiza_on,
                  bool surplus_c,
                  bool tree_alive,
                  bool new_sugar_model,
@@ -480,11 +498,19 @@ void sugar_model(int day,
       }
     }
 
-    // Carries today's realized sugar investment in mycorrhiza through to
-    // actual_growth.cpp (passed on as its own myco_allocation_today
-    // argument, not through storage_term/nitrogen_capacity - those stay
-    // pure per-organ ratios).
-    sugar.mycorrhiza = myco_allocation;
+    // Carries today's realized sugar investment through to actual_growth.cpp
+    // (passed on as its own myco_allocation_today argument, not through
+    // storage_term/nitrogen_capacity - those stay pure per-organ ratios).
+    // mycorrhiza_on (2026-12-07): this carbon still leaves the tree (root
+    // exudation) regardless of the toggle - when there's no fungal partner
+    // to receive it, it is exuded straight to the soil instead.
+    if (mycorrhiza_on) {
+      sugar.mycorrhiza = myco_allocation;
+      sugar.soil = 0.0;
+    } else {
+      sugar.mycorrhiza = 0.0;
+      sugar.soil = myco_allocation;
+    }
 
     /*
      * Myco Allocation
@@ -849,7 +875,7 @@ void sugar_model(int day,
     double excess_phloem  = std::max(sugar.phloem  - phloem_capacity, 0.0);
 
     // --- STEP 3: Total excess available for export ---
-    double total_excess_available = 0.0; //excess_needles + excess_phloem;
+    double total_excess_available = excess_needles + excess_phloem;
 
     // --- STEP 4: Apply export rate ---
     double export_rate = 0.3;
@@ -869,6 +895,16 @@ void sugar_model(int day,
     double total_exported = export_from_needles + export_from_phloem;
     sugar.surplus = total_exported;  // For tracking in output
 
+    // Routed the same way as the myco_allocation flux above (2026-12-07):
+    // to the mycorrhiza when a fungal partner is present, to the soil
+    // otherwise. Additive since myco_allocation was already assigned to
+    // sugar.mycorrhiza/sugar.soil earlier this day.
+    if (mycorrhiza_on) {
+      sugar.mycorrhiza += total_exported;
+    } else {
+      sugar.soil += total_exported;
+    }
+
     check_tracker_for_nan(sugar, "Sugar, after export", day + days_gone + 1);
     check_tracker_for_nan(starch, "Starch, after export", day + days_gone + 1);
 
@@ -887,7 +923,9 @@ void sugar_model(int day,
                                out.culm_growth.mycorrhiza[day + days_gone -1],
                                out.culm_growth.roots[day + days_gone -1],
                                mycorrhizal_nitrogen_demand,
-                               mycorrhiza_passive);
+                               mycorrhiza_passive,
+                               mycorrhiza_on,
+                               parameters.mycorrhized_fraction);
 
     }
   } else {
@@ -1016,7 +1054,9 @@ void sugar_model(int day,
                                  out.culm_growth.mycorrhiza[day + days_gone - 1],
                                  out.culm_growth.roots[day + days_gone - 1],
                                  mycorrhizal_nitrogen_demand,
-                                 mycorrhiza_passive);
+                                 mycorrhiza_passive,
+                                 mycorrhiza_on,
+                                 parameters.mycorrhized_fraction);
       }
     }
 
@@ -1046,10 +1086,17 @@ void sugar_model(int day,
     sugar.roots = 0.0;
     sugar.xylem_sh = 0.0;
     sugar.xylem_st = 0.0;
-    // Carries today's realized sugar investment in mycorrhiza through to
-    // actual_growth.cpp (passed on as its own myco_allocation_today
-    // argument there).
-    sugar.mycorrhiza = myco_allocation;
+    // Carries today's realized sugar investment through to actual_growth.cpp
+    // (passed on as its own myco_allocation_today argument there).
+    // mycorrhiza_on (2026-12-07): see the organ-level branch's identical
+    // comment above - no fungal partner means this is exuded to soil instead.
+    if (mycorrhiza_on) {
+      sugar.mycorrhiza = myco_allocation;
+      sugar.soil = 0.0;
+    } else {
+      sugar.mycorrhiza = 0.0;
+      sugar.soil = myco_allocation;
+    }
 
     starch.needles = starch_all;
     starch.phloem = 0.0;

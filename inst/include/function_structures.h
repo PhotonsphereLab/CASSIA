@@ -372,6 +372,11 @@ struct carbo_tracker_vector {
   std::vector<double> xylem_st = {0.0}; // Initial value from inputs
   std::vector<double> roots = {0.0}; // Initial value from inputs
   std::vector<double> to_mycorrhiza = {0.0}; // Initial value 0
+  // to_soil (2026-12-07): what to_mycorrhiza would have been had
+  // boolsettings.mycorrhiza been TRUE - root exudation, released when
+  // there's no fungal partner to receive it instead. See
+  // carbo_tracker's own soil field and sugar_model.cpp.
+  std::vector<double> to_soil = {0.0}; // Initial value 0
   std::vector<double> surplus = {0.0}; // Initial value 0
   double initial_amount = 0.0; // Initial value from inputs
   double B = 0.0;
@@ -383,6 +388,7 @@ struct carbo_tracker_vector {
     xylem_st.assign(new_size, 0.0);
     roots.assign(new_size, 0.0);
     to_mycorrhiza.assign(new_size, 0.0);
+    to_soil.assign(new_size, 0.0);
     surplus.assign(new_size, 0.0);
     // Note: initial_amount and B remain unchanged
   }
@@ -404,6 +410,7 @@ struct carbo_tracker_vector {
     print_value(xylem_st,      "xylem_st");
     print_value(roots,         "roots");
     print_value(to_mycorrhiza,"to_mycorrhiza");
+    print_value(to_soil,      "to_soil");
     print_value(surplus,       "surplus");
 
     std::cout << "initial_amount: " << initial_amount << "\n";
@@ -433,6 +440,11 @@ struct carbo_tracker {
   double xylem_st = 0.0; // Initial value from inputs
   double roots = 0.0; // Initial value from inputs
   double mycorrhiza = 0.0; // Initial value 0
+  // soil (2026-12-07): today's root exudation to the soil when
+  // boolsettings.mycorrhiza = FALSE - what would have gone to the
+  // fungus instead, released rather than retained or discarded. See
+  // sugar_model.cpp.
+  double soil = 0.0;
   double respiration = 0.0;
   double surplus = 0.0;
   double initial_amount = 0.0; // Initial value from inputs
