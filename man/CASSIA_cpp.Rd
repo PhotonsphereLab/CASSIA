@@ -446,18 +446,14 @@ not implied by setting that argument alone, but \code{TRUE}
 automatically whenever \code{pipe_model_correction = TRUE} (which
 already implies \code{leaf_mass_correction} too - see that
 argument's own doc); stays independently settable on top of either.
-Also gates a normalization in
-diameter growth's own GPP-ratio term (\code{LD}, Eqn 19 of
-Schiestl-Aalto et al. 2015): that ratio compares the current year's
-carbon supply against a fixed reference, valid only when GPP is
-weather-driven - once this toggle makes GPP foliage-driven instead,
-the ratio would otherwise inflate purely from the tree's own growth
-(confirmed a real, compounding runaway, see
-\code{development_notebooks/fapar_leaf_area_comparison.Rmd}).
-\code{PF} is normalized back to the reference (day-0) leaf area
-before entering that ratio, removing the foliage-growth component
-while leaving genuine weather-driven variation (and \code{LN}/
-\code{LH}, left untouched) intact. Default \code{FALSE}.}
+Also normalizes diameter growth's own GPP-ratio term (\code{LD},
+Eqn 19 of Schiestl-Aalto et al. 2015) back to the reference (day-0)
+leaf area before it enters the ratio (added 2026-12-07): that ratio
+measures weather-driven carbon supply relative to a fixed reference,
+which only stays meaningful when GPP is foliage-independent - this
+normalization keeps the ratio reading as weather alone instead of
+also reflecting the tree's own foliage growth; \code{LN}/\code{LH}
+are not affected. Default \code{FALSE}.}
 
 \item{cone_turnover}{Logical. If \code{TRUE}, cone litter
 (\code{cone_litter}/\code{culm_growth_cone_litter}) follows a
