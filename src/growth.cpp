@@ -395,7 +395,32 @@ void growth(int day,
       state.S_GPP = state.S_GPP + state.dS_GPP;
       state.S_GPP_ref = state.S_GPP_ref + state.dS_GPP_ref;
     }
-    state.dS_GPP = (PF - state.S_GPP) / parameters.tau_GPP;
+    // Eqn 19 (Schiestl-Aalto et al. 2015) defines P(t) as per-tree GPP,
+    // not normalized by leaf area - a proxy for weather-driven carbon
+    // supply, valid because their validation stand's foliage was
+    // explicitly assumed stable ("relatively stable foliage... mass over
+    // the period considered" - same paper, Discussion). Under
+    // leaf_area_from_leaf_mass, PF grows both from weather AND from the
+    // tree's own foliage growth - conflating the two is exactly what
+    // caused the runaway (ratio inflating even with constant weather,
+    // confirmed via development_notebooks/fapar_leaf_area_comparison.Rmd).
+    // Normalizing PF back to what it would have been at the reference
+    // (day-0) leaf area removes the foliage-growth component, restoring
+    // the ratio's intended weather-only signal - tried capping the ratio
+    // itself first (at 1.0, and leaving it uncapped entirely for LD) and
+    // both were wrong: 1.0 isn't this ratio's own baseline (~150-190,
+    // not ~1 like LN/LH's), so capping there collapsed growth instead of
+    // just trimming an excess.
+    double pf_for_ld = PF;
+    if (boolsettings.leaf_area_from_leaf_mass) {
+      double leaf_area_today = out.culm_growth.leaf_area[days_gone + day];
+      double leaf_area_ref   = out.culm_growth.leaf_area[0];
+      if (leaf_area_today > 1e-6) {
+        pf_for_ld = PF * leaf_area_ref / leaf_area_today;
+      }
+    }
+
+    state.dS_GPP = (pf_for_ld - state.S_GPP) / parameters.tau_GPP;
     state.dS_GPP_ref = (GPP_ref - state.S_GPP_ref) / parameters.tau_GPP;
 
     // Daily LD depends on the GPP of five previous days:
