@@ -478,11 +478,21 @@ void sugar_model(int day,
       // tree_state.mycorrhiza_nitrogen_balance (function_structures.h) is
       // credited/debited independently (credited just below from what the
       // fungus keeps of its own uptake; debited in actual_growth.cpp).
-      // Required N uses mycorrhiza_carbon_balance (the carbon standing
-      // ready to be converted to growth), not tree_state.ecto - that isn't
-      // set yet at this point in the day (actual_growth.cpp sets it later,
-      // from this same balance).
-      nitrogen_capacity.ecto    = nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco * tree_state.mycorrhiza_carbon_balance);
+      // Required N is theta_N_myco x TODAY'S potential growth
+      // (tree_state.ecto), the same flow-based required_N every other
+      // organ's own nitrogen_capacity uses just above (theta_N_X x today's
+      // growth, not a standing pool) - 2026-12-08 fix, orchimic task #1/#17
+      // follow-on. Previously priced the entire standing carbon reserve
+      // (mycorrhiza_carbon_balance, ~20-30 kg C) instead of today's actual
+      // growth draw (~0.01-0.1 kg C/day) - a ~100-300x overstatement of
+      // required_N that kept n_M_pot pinned near 0 on 92% of days even
+      // after the nitrogen-balance floor fix (same day) stopped it going
+      // negative. tree_state.ecto is genuinely today's potential here, not
+      // stale - growth.cpp sets it (state.ecto = GM) before sugar_model()
+      // runs (CASSIA.cpp's day loop: growth() -> sugar_model() ->
+      // actual_growth()), confirmed 2026-12-08; the comment this replaces
+      // predates growth.cpp's 2026-12-04 GM assignment and was stale.
+      nitrogen_capacity.ecto    = nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco * tree_state.ecto);
     } else {
       nitrogen_capacity.needles = nitrogen_capacity.bud = nitrogen_capacity.wall =
         nitrogen_capacity.height = nitrogen_capacity.roots = nitrogen_capacity.ecto = 1.0;
@@ -1129,9 +1139,11 @@ void sugar_model(int day,
     nitrogen_capacity.height  = nitrogen_capacity_all;
     nitrogen_capacity.roots   = nitrogen_capacity_all;
     // Own standing account (2026-12-03), not nitrogen_capacity_all - see
-    // the organ-level branch's identical comment above.
+    // the organ-level branch's identical comment above (2026-12-08 fix:
+    // required N is theta_N_myco x today's potential growth,
+    // tree_state.ecto, not the standing carbon reserve).
     nitrogen_capacity.ecto    = nitrogen_change
-      ? nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco * tree_state.mycorrhiza_carbon_balance)
+      ? nitrogen_storage(tree_state.mycorrhiza_nitrogen_balance, parameters.theta_N_myco * tree_state.ecto)
       : 1.0;
 
     if ((sugar.needles <= 0) && (starch.needles <= 0)) {
