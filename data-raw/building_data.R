@@ -446,6 +446,33 @@ parameters_p[101,] <- c(0.90, 0.90, 0.90) # mycorrhized_fraction
 # d_increment's Väriö placeholder).
 parameters_p[102,] <- c(1962, 1962, 1962) # stand_planting_year
 
+# Row 103 (2026-12-08): mycorrhiza_N_half_saturation - half-saturation
+# constant (kg N) for nitrogen_transfer_from_mycorrhiza(), the fraction of
+# mycorrhiza's available nitrogen (its own standing balance plus today's
+# fresh capture) exported to the tree each day - orchimic task #17 fix,
+# third version same day. Franklin (2014) eq. 13 defines this transfer as
+# a pure N residual (uptake minus the fungus's own growth-N-cost), no
+# sugar-payment term - replaces two earlier same-day attempts, both
+# sugar-based (the original, and a false start that fed the standing
+# balance through the sugar-calibrated constant, which isn't the right
+# scale for a nitrogen quantity at all). No independent literature source
+# for this specific constant. Swept against Wallander et al. (2001)'s
+# observed ECM:fine-root standing-biomass ratio (1-2, the same real target
+# mycorrhiza_turnover_years/task #12 uses) - but reaching that ratio this
+# way only works by mycorrhiza retaining so much N (84%+) that the TREE's
+# own N supply collapses, re-crashing root biomass back to the same
+# problem fixed earlier the same day (confirmed: root held its full
+# healthy ceiling, 1.2139 kg C/tree, through half_sat=3.0, then began
+# dropping at 3.5, down to 0.09 kg C/tree - a ~93% collapse - by
+# half_sat=12, which is where the ratio actually crosses into 1-2).
+# Chosen value (3.0) is the largest tested that keeps root at its full
+# ceiling - ratio stays at 0.20, well short of Wallander's 1-2, but that
+# gap is left open rather than closed by trading away root's own health -
+# closing it for real needs more total N captured (nitrogen_uptake()'s own
+# capacity formula), not a different split of a fixed amount between
+# mycorrhiza and the tree. See orchimic/TASKS.md task #17.
+parameters_p[103,] <- c(3, 3, 3) # mycorrhiza_N_half_saturation
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -460,7 +487,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
 "theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0", "no_trees",
-"mycorrhized_fraction", "stand_planting_year")
+"mycorrhized_fraction", "stand_planting_year", "mycorrhiza_N_half_saturation")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

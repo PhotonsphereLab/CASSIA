@@ -165,18 +165,27 @@ double safe_to_starch_transfer(
  * === Filter for Nitrogen uptake to Roots ===
  */
 
-double nitrogen_transfer_from_mycorrhiza(double sugar_to_mycorrhiza,
-                                         double sugar_half_saturation) {
-  // Clamp to avoid divide-by-zero
-  if (sugar_to_mycorrhiza < 0.0) {
-    std::cout << "Warning: sugar_to_mycorrhiza is less than zero, claped to avoid erros.";
-  }
-  sugar_to_mycorrhiza = std::max(sugar_to_mycorrhiza, 0.0);
+// Nitrogen-based, not sugar-based (2026-12-08, orchimic task #17 fix,
+// corrected twice same day): Franklin (2014)'s own eq. 13 defines
+// mycorrhizal N export as uptake minus the fungus's own growth-N-cost (a
+// pure N residual, no sugar-payment term at all) - CASSIA's original
+// sugar-gated mechanism didn't match that. Rather than a hard residual,
+// kept the same saturating-ratio SHAPE as before (self-regulating: more
+// available N -> more exported, same mathematical form Franklin himself
+// uses for uptake, eq. 1-2) but applied to the standing N balance
+// (available_nitrogen = mycorrhiza_nitrogen_balance_current + today's
+// fresh uptake) instead of sugar. A first attempt fed this same available
+// amount through the OLD sugar-calibrated half-saturation constant
+// (0.00005 kg C) - wrong, since that constant's scale was never meant to
+// describe nitrogen at all. nitrogen_half_saturation (kg N) is its own,
+// separately-fitted replacement - see data-raw/building_data.R.
+double nitrogen_transfer_from_mycorrhiza(double available_nitrogen,
+                                         double nitrogen_half_saturation) {
+  available_nitrogen = std::max(available_nitrogen, 0.0);
 
-  // Saturating function: more sugar → more N transferred
-  double transfer_fraction = sugar_to_mycorrhiza / (sugar_to_mycorrhiza + sugar_half_saturation);
+  // Saturating function: more available N -> more N transferred
+  double transfer_fraction = available_nitrogen / (available_nitrogen + nitrogen_half_saturation);
 
-  // Total N delivered to tree
   return transfer_fraction;
 }
 
@@ -189,11 +198,12 @@ uptake_structre nitrogen_uptake(double N,
                                 double surplus_sugar,
                                 double mycorrhizal_biomass,
                                 double root_biomass,
-                                double mycorrhizal_nitrogen_demand,
+                                double mycorrhizal_nitrogen_balance_current,
                                 bool mycorrhiza_passive,
                                 bool mycorrhiza_on,
                                 double mycorrhized_fraction,
-                                double no_trees) {
+                                double no_trees,
+                                double mycorrhiza_N_half_saturation) {
 
   double uptake_capacity_constant = 0.1;
   double root_exploration = 0.0017;
@@ -288,10 +298,26 @@ uptake_structre nitrogen_uptake(double N,
   double ectomycorrhizal_uptake = ectomycorrhizal_uptake_areal * gN_m2_to_kgN_tree;
   double root_uptake = root_uptake_areal * gN_m2_to_kgN_tree;
 
+  // Nitrogen-based transfer (2026-12-08, orchimic task #17 fix, third and
+  // final version same day): Franklin (2014) eq. 13 defines mycorrhizal N
+  // export as a pure N residual (uptake minus the fungus's own growth-N-
+  // cost), no sugar-payment term - two earlier attempts today (sugar-gated
+  // flow only; then naively feeding balance+uptake through the sugar-
+  // calibrated saturation constant) are both replaced. available_nitrogen
+  // (today's fresh capture plus whatever's accumulated from previous days
+  // - previously, 55% of all captured N over a real 19-year run never
+  // reached the tree this way) is passed through the SAME saturating-ratio
+  // shape Franklin uses throughout (eq. 1-2), but now against a real,
+  // separately-fitted nitrogen half-saturation constant instead of the old
+  // sugar-scaled one - self-regulating: a healthy reserve exports nearly
+  // all of itself, a thin one disproportionately protects itself, with no
+  // separate backlog/mobilisation-rate mechanism needed at all.
   double ectomycorrhizal_transfer = 0.0;
   if (mycorrhiza_on) {
     if (mycorrhiza_passive) {
-      ectomycorrhizal_transfer = nitrogen_transfer_from_mycorrhiza(sugar_to_mycorrhiza, 0.00005) * ectomycorrhizal_uptake;
+      double available_nitrogen = mycorrhizal_nitrogen_balance_current + ectomycorrhizal_uptake;
+      double transfer_fraction = nitrogen_transfer_from_mycorrhiza(available_nitrogen, mycorrhiza_N_half_saturation);
+      ectomycorrhizal_transfer = transfer_fraction * available_nitrogen;
     } else {
       std::cout << "Write this :)\n";
     }
@@ -725,7 +751,15 @@ void sugar_model(int day,
       // tree (uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer,
       // nitrogen_uptake() above) - same one-day lag as uptake.total_uptake
       // just above. Debited in actual_growth.cpp once today's growth is known.
-      tree_state.mycorrhiza_nitrogen_balance += uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer;
+      // Floored at 0 (2026-12-08, task #17 transfer fix follow-on): transfer
+      // is now sized against the balance at the moment nitrogen_uptake() was
+      // called (one day before this credit applies, same pre-existing lag
+      // as uptake.total_uptake), but a real debit (actual_growth.cpp) can
+      // land in between - occasionally overshooting this credit slightly
+      // negative (confirmed: max -0.0062 kg N, tiny relative to the balance's
+      // own scale). Same floor mycorrhiza_carbon_balance already uses.
+      tree_state.mycorrhiza_nitrogen_balance = std::max(0.0,
+        tree_state.mycorrhiza_nitrogen_balance + uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer);
     }
 
     /*
@@ -983,18 +1017,18 @@ void sugar_model(int day,
       // UPTAKAE: TODO: root_biomass and mycorrhizal_biomass from last iteration
 
       double N = AvailableN;
-      double mycorrhizal_nitrogen_demand = 0.2;
 
       uptake = nitrogen_uptake(N,
                                myco_allocation,
                                sugar.surplus,
                                out.culm_growth.mycorrhiza[day + days_gone -1],
                                out.culm_growth.roots[day + days_gone -1],
-                               mycorrhizal_nitrogen_demand,
+                               tree_state.mycorrhiza_nitrogen_balance,
                                mycorrhiza_passive,
                                mycorrhiza_on,
                                parameters.mycorrhized_fraction,
-                               parameters.no_trees);
+                               parameters.no_trees,
+                               parameters.mycorrhiza_N_half_saturation);
 
     }
   } else {
@@ -1069,7 +1103,15 @@ void sugar_model(int day,
 
         // Mycorrhiza's own nitrogen account (2026-12-03) - see the
         // organ-level branch's identical comment above.
-        tree_state.mycorrhiza_nitrogen_balance += uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer;
+        // Floored at 0 (2026-12-08, task #17 transfer fix follow-on): transfer
+      // is now sized against the balance at the moment nitrogen_uptake() was
+      // called (one day before this credit applies, same pre-existing lag
+      // as uptake.total_uptake), but a real debit (actual_growth.cpp) can
+      // land in between - occasionally overshooting this credit slightly
+      // negative (confirmed: max -0.0062 kg N, tiny relative to the balance's
+      // own scale). Same floor mycorrhiza_carbon_balance already uses.
+      tree_state.mycorrhiza_nitrogen_balance = std::max(0.0,
+        tree_state.mycorrhiza_nitrogen_balance + uptake.ectomycorrhizal_uptake - uptake.ectomycorrhizal_transfer);
       }
 
       sugar_all = sugar.needles + PF - tree_state.use + tree_state.release - std::min(storage_term.respiration, nitrogen_capacity_all) * tree_state.Rm_a -
@@ -1110,23 +1152,22 @@ void sugar_model(int day,
         // Credits uptake back for the *next* day's balance update above
         // (same one-day lag the organ-level branch uses). Mirrors that
         // branch's own nitrogen_uptake() call exactly - same placeholder
-        // soil-N value and mycorrhizal-demand constant - using
-        // surplus_sugar_all (computed above) in place of the organ-level
-        // branch's per-organ export, since this pathway has nothing
-        // equivalent to export from.
+        // soil-N value - using surplus_sugar_all (computed above) in place
+        // of the organ-level branch's per-organ export, since this pathway
+        // has nothing equivalent to export from.
         double N = AvailableN;
-        double mycorrhizal_nitrogen_demand = 0.2;
 
         uptake = nitrogen_uptake(N,
                                  myco_allocation,
                                  surplus_sugar_all,
                                  out.culm_growth.mycorrhiza[day + days_gone - 1],
                                  out.culm_growth.roots[day + days_gone - 1],
-                                 mycorrhizal_nitrogen_demand,
+                                 tree_state.mycorrhiza_nitrogen_balance,
                                  mycorrhiza_passive,
                                  mycorrhiza_on,
                                  parameters.mycorrhized_fraction,
-                                 parameters.no_trees);
+                                 parameters.no_trees,
+                                 parameters.mycorrhiza_N_half_saturation);
       }
     }
 

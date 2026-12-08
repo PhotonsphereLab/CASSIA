@@ -263,6 +263,14 @@ struct CASSIA_parameters {
   // no real establishment-year data on hand for either.
   double stand_planting_year;
 
+  // Half-saturation constant (kg N) for nitrogen_transfer_from_mycorrhiza()
+  // (sugar_model.cpp) - the fraction of mycorrhiza's available nitrogen
+  // (standing balance + today's fresh capture) exported to the tree each
+  // day, orchimic task #17 fix, 2026-12-08. No independent literature
+  // source - fitted against Wallander et al. (2001)'s observed ECM:root
+  // biomass ratio (1-2) instead, same target as mycorrhiza_turnover_years.
+  double mycorrhiza_N_half_saturation;
+
   // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
   // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
   // mass (the literature's own units); see data-raw/building_data.R.

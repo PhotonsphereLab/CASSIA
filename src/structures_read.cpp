@@ -303,6 +303,8 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.mycorrhized_fraction = temp131d[0];
   std::vector<double> temp131e = input_parameters["stand_planting_year"];
   out.stand_planting_year = temp131e[0];
+  std::vector<double> temp131f = input_parameters["mycorrhiza_N_half_saturation"];
+  out.mycorrhiza_N_half_saturation = temp131f[0];
   std::vector<double> temp132 = input_parameters["theta_N_needles"];
   out.theta_N_needles = temp132[0];
   std::vector<double> temp133 = input_parameters["theta_N_roots"];
