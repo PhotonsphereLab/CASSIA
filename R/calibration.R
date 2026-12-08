@@ -172,7 +172,7 @@ likelyhood_sugar_model <- function(par, sum = T) {
   LOGFLAG = F
 
   # CASSIA extra parameters
-  needle_mass_in = 4.467638
+  needle_mass_in = 0
 
   # PRELES PARAMETERS
   # The values are taken from the Prebasso package!

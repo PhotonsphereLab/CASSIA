@@ -59,6 +59,8 @@ void initialize_output_vector(output_vector& out, int simulation_time) {
   out.sugar.resize(simulation_time);
   out.starch.resize(simulation_time);
   out.nitrogen_balance.resize(simulation_time);
+  out.mycorrhiza_carbon_balance.resize(simulation_time);
+  out.mycorrhiza_nitrogen_balance.resize(simulation_time);
 
   // Nested structures (if needed, they must also be initialized similarly)
   out.culm_growth.resize(simulation_time);

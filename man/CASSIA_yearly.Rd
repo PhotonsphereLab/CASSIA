@@ -26,9 +26,6 @@
 \item{pCASSIA_sperling}{Transposed xylogenesis matrix from
 \code{\link{sperling_p}}.}
 
-\item{no_trees}{Integer. Stand density (trees per hectare). Default 1010
-for Hyytiälä.}
-
 \item{needle_mass_in}{Numeric. Initial needle mass (kg C).}
 
 \item{Throughfall}{Numeric. Throughfall fraction.}

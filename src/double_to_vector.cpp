@@ -57,6 +57,8 @@ void log_sugar(int day,
                const double respiration_growth,
                const double respiration_maintenance,
                const double nitrogen_balance,
+               const double mycorrhiza_carbon_balance,
+               const double mycorrhiza_nitrogen_balance,
                const uptake_structre& uptake,
                const bool& tree_alive,
                output_vector& out) {
@@ -69,6 +71,7 @@ void log_sugar(int day,
   out.sugar_vector.xylem_st[days_gone + day]    = sugar.xylem_st;
   out.sugar_vector.surplus[days_gone + day]     = sugar.surplus;
   out.sugar_vector.to_mycorrhiza[days_gone + day] = sugar.mycorrhiza;
+  out.sugar_vector.to_soil[days_gone + day]       = sugar.soil;
 
   // Total sugar
   out.sugar[days_gone + day] = sugar.needles + sugar.phloem + sugar.roots + sugar.xylem_sh + sugar.xylem_st;
@@ -100,6 +103,7 @@ void log_sugar(int day,
   out.nitrogen_capacity_vector.roots[days_gone + day]    = nitrogen_capacity.roots;
   out.nitrogen_capacity_vector.diameter[days_gone + day] = nitrogen_capacity.wall;
   out.nitrogen_capacity_vector.height[days_gone + day]   = nitrogen_capacity.height;
+  out.nitrogen_capacity_vector.mycorrhiza[days_gone + day] = nitrogen_capacity.ecto;
 
   // Uptake structure
   out.uptake_vector.ectomycorrhizal_transfer[days_gone + day] = uptake.ectomycorrhizal_transfer;
@@ -109,6 +113,8 @@ void log_sugar(int day,
 
   // Misc
   out.nitrogen_balance[days_gone + day] = nitrogen_balance;
+  out.mycorrhiza_carbon_balance[days_gone + day] = mycorrhiza_carbon_balance;
+  out.mycorrhiza_nitrogen_balance[days_gone + day] = mycorrhiza_nitrogen_balance;
   out.tree_alive[days_gone + day]       = tree_alive;
 }
 

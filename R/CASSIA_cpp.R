@@ -95,15 +95,17 @@
 #'   \code{sLc_litter} (width of the \code{fS^2}-based needle litter bell
 #'   curve, default \code{2.163312}, fitted against 2006-2016 Hyytiala
 #'   litter-trap data); \code{theta_N_needles}/\code{theta_N_roots}/
-#'   \code{theta_N_myco} (live-tissue N concentrations, mg N / g dry mass,
-#'   used for growth N costs, the N balance and as gross litter N, defaults
-#'   \code{12}/\code{7.7}/\code{3.0} - needles Palmroth and Hari 2001 and
-#'   roots Helmisaari et al. 2007, both as used in Korhonen et al. 2013,
-#'   Hyytiala; mycorrhiza an unvalidated placeholder), with
-#'   \code{theta_N_wood} (\code{0.72}, Mälkönen 1974; diameter and height
-#'   growth) and \code{theta_N_bud} (\code{2.1}, reference needed);
-#'   and \code{retrans_needles}/\code{retrans_roots}/\code{retrans_myco}
-#'   (resorption on a concentration basis, litter N concentration =
+#'   \code{theta_N_myco} (live-tissue N, kg N / kg C, used for growth N
+#'   costs, the N balance, the N-capacity thresholds and as gross litter
+#'   N, defaults \code{0.024}/\code{0.0154}/\code{0.085}, i.e. 12/7.7/42.5
+#'   mg N / g dry mass - needles Palmroth and Hari 2001 and roots Helmisaari
+#'   et al. 2007, both as used in Korhonen et al. 2013, Hyytiala; mycorrhiza
+#'   Hogberg et al. 2021 via Plant-FATE), with \code{theta_N_wall} and
+#'   \code{theta_N_height} (\code{0.00144}, stem wood 0.72 mg N / g,
+#'   Malkonen 1974), \code{theta_N_bud} (\code{0.0042}, cones and seeds,
+#'   Korhonen et al. 2013) and \code{theta_N_all}; and
+#'   \code{retrans_needles}/\code{retrans_roots}/\code{retrans_myco}
+#'   (resorption on a concentration basis, litter N =
 #'   \code{theta_N} x (1 - \code{retrans}), defaults
 #'   \code{0.592}/\code{0.2}/\code{0.0} - needles 1 - 4.9/12 from Korhonen et al.
 #'   2013 Tables 1-2, roots from Wojciechowska et al. 2020, \emph{Populus
@@ -162,9 +164,6 @@
 #'   height growth. Default \code{c(0, 2)}.
 #' @param driver_D Numeric vector of length 2. Scaling parameters controlling
 #'   diameter growth. Default \code{c(1, 1)}.
-#' @param trees_grow Logical. If \code{TRUE}, D0 and h0 are updated
-#'   year-to-year from modelled growth. Automatically \code{TRUE} when
-#'   \code{xylogenesis = TRUE}. Default \code{FALSE}.
 #' @param growth_decreases Logical. If \code{TRUE}, height and diameter growth
 #'   coefficients decline linearly from 1997 to 2020. Default \code{FALSE}.
 #' @param needle_mass_grows Logical. If \code{TRUE}, needle mass is updated
@@ -172,12 +171,14 @@
 #'   needle mass is fixed after the first iteration.
 #' @param pipe_model_correction Logical. Convenience shortcut: if
 #'   \code{TRUE}, ORs \code{height_diameter_correction},
-#'   \code{root_leaf_correction}, and \code{leaf_mass_correction} all on
-#'   together - the three Mäkelä (1999)/Mäkelä & Valentine (2020)
-#'   pipe-model-family structural-balance corrections. Only ever turns
+#'   \code{root_leaf_correction}, \code{leaf_mass_correction}, and
+#'   \code{leaf_area_from_leaf_mass} all on together - the three Mäkelä
+#'   (1999)/Mäkelä & Valentine (2020) pipe-model-family structural-balance
+#'   corrections, plus the canopy-feedback toggle that is only meaningful
+#'   paired with \code{leaf_mass_correction} anyway. Only ever turns
 #'   these ON, never off - setting \code{pipe_model_correction = TRUE}
 #'   alongside e.g. \code{leaf_mass_correction = FALSE} still leaves
-#'   \code{leaf_mass_correction} active. Each of the three remains fully
+#'   \code{leaf_mass_correction} active. Each remains fully
 #'   independently settable, so existing calls that enable only one of
 #'   them in isolation (e.g. \code{height_diameter_correction} alone, as
 #'   in \code{height_correction.Rmd}/\code{nitrogen_scenarios.Rmd}) are
@@ -268,19 +269,24 @@
 #'   biomass (\code{culm_growth_roots}/\code{culm_growth_mycorrhiza}) lose
 #'   a daily fraction to litter, logged separately in
 #'   \code{culm_growth_root_litter}/\code{culm_growth_mycorrhiza_litter}.
-#'   Uses the same senescence signal as leaf area's own cohort turnover
-#'   (\code{photosynthesis$fS}, sticky once it first reaches 1 after day
-#'   50 of the year, same as \code{fAPAR_and_LAI.cpp}), but is not a
-#'   literal copy of that formula - see \code{actual_growth.cpp} for why.
-#'   When \code{root_leaf_correction} is also \code{TRUE}, root litter (not
-#'   mycorrhiza litter - no pipe-model analogue exists for mycorrhiza) gets
-#'   an additional symmetric, uncapped boost/damping toward the same
-#'   Eq. 4.13 target, mirroring \code{leaf_mass_correction}'s own needle
-#'   litter boost - sheds faster once roots have overgrown the target,
-#'   slower while undergrown. A first-pass mechanism: the turnover-time
-#'   constant is an uncalibrated placeholder (3 years, matching needle
-#'   longevity's default), not yet \code{parameters$root_lifetime}
-#'   (unpopulated for this site). Default \code{FALSE}.
+#'   Litter is spread evenly over a fixed day 121-303 (1 May-30 Oct) window
+#'   (Ding et al. 2020's Scots pine root-elongation window; no empirical
+#'   root-litter *timing* signal exists, see \code{actual_growth.cpp}), zero
+#'   outside it. The annual total is \code{1/parameters$root_lifetime} of
+#'   the standing root pool and, separately,
+#'   \code{1/parameters$mycorrhiza_turnover_years} of the standing
+#'   mycorrhiza pool - two independent rates, not one shared rate, since the
+#'   fungal partner's own tissue turns over markedly faster than root tissue
+#'   (Meyer et al. 2010's extraradical-mycelium turnover; see
+#'   \code{data-raw/building_data.R}). \code{root_lifetime} is the same
+#'   parameter \code{root_as_Ding = FALSE}'s growth-rate formula uses, so
+#'   changing it affects both. When \code{root_leaf_correction} is also
+#'   \code{TRUE}, root litter (not mycorrhiza litter - no pipe-model
+#'   analogue exists for mycorrhiza) gets an additional symmetric, uncapped
+#'   boost/damping toward the same Eq. 4.13 target, mirroring
+#'   \code{leaf_mass_correction}'s own needle litter boost - sheds faster
+#'   once roots have overgrown the target, slower while undergrown. Default
+#'   \code{FALSE}.
 #' @param leaf_mass_correction Logical. If \code{TRUE}, needle
 #'   \code{leaf_mass} becomes a genuinely accumulating pool (growth via
 #'   the existing needle phenology signal, loss via a fS^2-based autumn
@@ -306,6 +312,45 @@
 #'   prediction directly - this doc describes the mechanism as
 #'   originally designed; see \code{growth.cpp}/\code{actual_growth.cpp}
 #'   for the current formula.
+#' @param leaf_area_from_leaf_mass Logical. If \code{TRUE}, \code{leaf_area}
+#'   (sapwood/xylem/phloem allocation) is derived from
+#'   \code{leaf_mass_correction}'s own accumulating \code{leaf_mass} pool
+#'   (the previous day's value, converted from kg C back to dry mass, then
+#'   to area via the real, sourced \code{SLA} parameter - ICOS 2018,
+#'   \code{data-raw/building_data.R} - rather than the unsourced local
+#'   constant the default pathway uses; scoped to this path only, so the
+#'   default pathway's sapwood/xylem/phloem outputs are untouched) instead
+#'   of from Repola's allometric needle-mass target recomputed fresh each
+#'   day. Also redirects \code{fAPAR} itself: instead of
+#'   \code{fAPAR_Tian}'s artificial within-year pattern (a fixed LAI
+#'   constant smoothed to give it a seasonal shape), fAPAR is computed via
+#'   the same Beer-Lambert relation (same \code{0.52} coefficient) from
+#'   this real \code{leaf_area} converted to a per-ground-area LAI via
+#'   \code{no_trees} - genuine canopy feedback, since \code{leaf_mass}
+#'   already carries its own real seasonal growth/senescence signal and
+#'   Tian's smoothing would double-count it. \code{LAI} is not doubled to
+#'   an "all-sided" convention - the project's own calibration data has
+#'   real pine-only \code{LAI_pine_allsided}/\code{LAI_pine_ICOS}
+#'   measurements (\code{~/Documents/CASSIA_Calibration}) in the same
+#'   half-total convention \code{SLA} already produces; a commonly-quoted
+#'   Hyytiälä "all-sided LAI ~8" figure (Peltoniemi et al. 2015) is for
+#'   the whole stand including understory, not pine alone, so is not the
+#'   right comparison here. Takes priority over
+#'   \code{fAPAR_Tian} whenever both are set. Only meaningful when
+#'   \code{leaf_mass_correction = TRUE}
+#'   (otherwise \code{leaf_mass} is just that same Repola-based value) -
+#'   not implied by setting that argument alone, but \code{TRUE}
+#'   automatically whenever \code{pipe_model_correction = TRUE} (which
+#'   already implies \code{leaf_mass_correction} too - see that
+#'   argument's own doc); stays independently settable on top of either.
+#'   Also normalizes diameter growth's own GPP-ratio term (\code{LD},
+#'   Eqn 19 of Schiestl-Aalto et al. 2015) back to the reference (day-0)
+#'   leaf area before it enters the ratio (added 2026-12-07): that ratio
+#'   measures weather-driven carbon supply relative to a fixed reference,
+#'   which only stays meaningful when GPP is foliage-independent - this
+#'   normalization keeps the ratio reading as weather alone instead of
+#'   also reflecting the tree's own foliage growth; \code{LN}/\code{LH}
+#'   are not affected. Default \code{FALSE}.
 #' @param cone_turnover Logical. If \code{TRUE}, cone litter
 #'   (\code{cone_litter}/\code{culm_growth_cone_litter}) follows a
 #'   masting cycle: standing cone biomass (\code{cone_biomass_standing})
@@ -325,9 +370,15 @@
 #'   \code{organ_level_sugar = TRUE}). Default \code{FALSE}. Automatically set
 #'   to \code{FALSE} when \code{organ_level_sugar = FALSE} or
 #'   \code{xylogenesis = TRUE}.
-#' @param mycorrhiza Logical. If \code{TRUE} (default), carbon allocation to
-#'   mycorrhiza is included. Automatically \code{FALSE} when
-#'   \code{organ_level_sugar = TRUE} or \code{xylogenesis = TRUE}.
+#' @param mycorrhiza Logical. If \code{TRUE} (default), a fungal partner is
+#'   present: the day's realized sugar investment (both the phenology-driven
+#'   organ-level/whole-tree allocation and, when \code{organ_level_sugar =
+#'   TRUE}, any excess sugar exported above per-organ storage capacity) is
+#'   routed to the mycorrhiza, ectomycorrhizal N uptake/transfer is computed,
+#'   and root N-uptake capacity is reduced to the non-colonized root fraction
+#'   (\code{1 - parameters$mycorrhized_fraction}). If \code{FALSE}, that same
+#'   carbon is exuded straight to the soil instead (\code{sugar_to_soil}
+#'   output) and the full root system does its own direct N uptake.
 #' @param root_as_Ding Logical. If \code{TRUE} (default), root growth follows
 #'   Ding et al. (2020) with fibrous/non-fibrous root stages.
 #' @param organ_level_sugar Logical. If \code{TRUE}, uses the organ-level sugar
@@ -367,18 +418,19 @@
 #' @param s.H0 Integer. Day-of-year to start shoot growth. Default \code{1}.
 #' @param growth_photo_coef Numeric. Direct photosynthesis growth coefficient
 #'   override. Default \code{1} (no override).
-#' @param needle_mass_in Numeric. Initial needle mass (kg C). Default
-#'   \code{4.467638} (calibrated for Hyytiälä).
+#' @param needle_mass_in Numeric. Initial needle mass (kg C), overriding the
+#'   allometric Repola estimate from \code{D0}/\code{h0}. Default \code{0}
+#'   (derive it from Repola instead of using a fixed value).
 #' @param Throughfall Numeric. Throughfall fraction. Default \code{1}.
 #' @param no_trees Numeric (whole number) or \code{NULL}. Stand density
 #'   (trees per hectare), used to convert stand photosynthesis (g C m-2
-#'   day-1) into photosynthesis per tree. \code{NULL} (default) keeps the
-#'   previous site values: 1010, or 1044 for \code{site = "HF_China"}. Set it
-#'   to run CASSIA at another stand density or site without editing the code.
+#'   day-1) into photosynthesis per tree and, with \code{leaf_area_from_leaf_mass},
+#'   leaf area per tree into LAI. \code{NULL} (default) uses the parameter
+#'   table's \code{no_trees} row (Hyde 650). A value given here overrides that
+#'   row, so a caller that also converts per-tree outputs to per area (e.g. a
+#'   coupling framework) uses one density for both.
 #' @param trenching_year Integer or \code{NA}. Year to apply trenching
 #'   (mycorrhiza cut-off). Default \code{NA}.
-#' @param nitrogen_balance Numeric. Baseline nitrogen balance value.
-#'   Default \code{25}.
 #' @param nitrogen_change Logical. Enable nitrogen addition/change treatment.
 #'   Default \code{FALSE}.
 #' @param nitrogen_contrast Logical. Enable nitrogen contrast treatment.
@@ -528,15 +580,15 @@ CASSIA_cpp <- function(
     driver_H = c(0, 2),
     driver_D = c(1, 1),
 
-    trees_grow = FALSE,				# can be false if mature trees are modelled and not for a very long period
     growth_decreases = FALSE,			# the height and diameter growth (alfa_S and alfaD) decrease during the simulation
     needle_mass_grows = FALSE,		# Is needle mass dynamic i.e. the modelled growth is also respiring etc and following for some years? If true, note that root mass is related to needle mass
-    pipe_model_correction = FALSE,       # Convenience shortcut: TRUE ORs height_diameter_correction, root_leaf_correction, and leaf_mass_correction all on together - the three Makela & Valentine pipe-model-family corrections. Does not turn any of them OFF if already TRUE individually, and leaves them fully independently settable - see roxygen doc
+    pipe_model_correction = FALSE,       # Convenience shortcut: TRUE ORs height_diameter_correction, root_leaf_correction, leaf_mass_correction, and leaf_area_from_leaf_mass all on together - the three Makela & Valentine pipe-model-family corrections plus the canopy-feedback toggle that's only meaningful with leaf_mass_correction anyway. Does not turn any of them OFF if already TRUE individually, and leaves them fully independently settable - see roxygen doc
     height_diameter_correction = FALSE,  # Makela (1999) structural-balance control, damping-only, height referenced against diameter (not the reverse - see roxygen doc)
     growth_proxy_height = TRUE,          # Needle growth's lagged vigor signal: TRUE = last year's height growth (h_increment, unchanged), FALSE = last year's ring width growth (d_increment) instead - see roxygen doc
     root_leaf_correction = FALSE,        # Makela & Valentine (2020) pipe-model control (Eq. 4.13, Wr=alpha_r*Wf), damping-only, roots referenced against leaf MASS - recomputed yearly not daily (see roxygen doc); alpha_r=0.47 is PREBAS/CROBAS's alfar3 (Scots pine, site type 3), not yet Hyde-validated
     root_turnover = FALSE,               # Root/mycorrhiza litter, driven by the same fS senescence signal as leaf area's own turnover (not a literal copy - see roxygen doc); turnover-time constant is an uncalibrated placeholder; root litter gets an extra pipe-model boost/damp when root_leaf_correction is also TRUE
     leaf_mass_correction = FALSE,        # Makela (1999) structural-balance control, damping-only, needle leaf_mass referenced against Repola's own prediction - replaces the memoryless annual-reset formula with a genuine accumulating pool, litter via fS^2 bell curve (see roxygen doc)
+    leaf_area_from_leaf_mass = FALSE,    # leaf_area (sapwood/xylem/phloem allocation) and fAPAR itself (replacing fAPAR_Tian's artificial pattern) normally track Repola's needle-mass target / a fixed LAI constant instead of leaf_mass_correction's own real pool; TRUE switches both to that pool's (yesterday's) value - only meaningful paired with leaf_mass_correction = TRUE, and automatically TRUE whenever pipe_model_correction = TRUE (see roxygen doc)
     cone_turnover = FALSE,               # Cone litter, masting cycle driven by real bud growth, independent of leaf_mass_correction (split out 2026-11-10 - see roxygen doc); masting period/shed fraction are both uncalibrated placeholders
     # tau_H/tau_R/tau_N, sLc_litter, and theta_N_*/retrans_* all moved into
     # `parameters` (parameters_p), 2026-11-09 - see @param parameters above
@@ -569,12 +621,11 @@ CASSIA_cpp <- function(
     s.H0 = 1,					# and for shoot grwoth
 
     growth_photo_coef = 1,
-    needle_mass_in = 4.467638,
+    needle_mass_in = 0,
     Throughfall = 1,
     no_trees = NULL,
     trenching_year = NA,
 
-    nitrogen_balance = 25,
     nitrogen_change = FALSE,
     nitrogen_contrast = FALSE,
     surplus_c = FALSE,
@@ -596,16 +647,16 @@ CASSIA_cpp <- function(
   # Is the site is the known sites?
   validate_site(site)
 
-  # Stand density (trees per hectare): divides stand photosynthesis per tree in the C++ core.
-  # NULL keeps the previous site values (1010; 1044 for HF_China).
-  if (is.null(no_trees)) {
-    no_trees <- if (site == "HF_China") 1044 else 1010
+  # Stand density (trees per hectare). Default: the parameter table's `no_trees` row (the author's site
+  # values; Hyde 650 since 2026-12-07). Given here, it overrides that row, so a caller (e.g. a coupling
+  # framework that also converts per-tree litter to per area) uses one density for both.
+  if (!is.null(no_trees)) {
+    if (!is.numeric(no_trees) || length(no_trees) != 1 || !is.finite(no_trees) || no_trees <= 0 ||
+        no_trees != round(no_trees)) {
+      stop("no_trees must be a single positive whole number (trees per hectare)")
+    }
+    parameters["no_trees", ] <- as.integer(no_trees)
   }
-  if (!is.numeric(no_trees) || length(no_trees) != 1 || !is.finite(no_trees) || no_trees <= 0 ||
-      no_trees != round(no_trees)) {
-    stop("no_trees must be a single positive whole number (trees per hectare)")
-  }
-  no_trees <- as.integer(no_trees)
 
   # pipe_model_correction is a convenience OR, not a replacement: it can
   # only turn height_diameter_correction/root_leaf_correction/
@@ -616,6 +667,15 @@ CASSIA_cpp <- function(
   height_diameter_correction = height_diameter_correction || pipe_model_correction
   root_leaf_correction       = root_leaf_correction       || pipe_model_correction
   leaf_mass_correction       = leaf_mass_correction       || pipe_model_correction
+
+  # leaf_area_from_leaf_mass added to the bundle (2026-12-07): only
+  # meaningful paired with leaf_mass_correction = TRUE anyway (just set
+  # above), and now validated - see
+  # development_notebooks/fapar_leaf_area_comparison.Rmd for the fixes
+  # (no_trees, the LD growth-rate normalization) that made it a sound
+  # default rather than an experimental opt-in. Same convenience-OR
+  # semantics as the other three: only ever turns it on, never off.
+  leaf_area_from_leaf_mass = leaf_area_from_leaf_mass || pipe_model_correction
 
   # growth_proxy_height goes the OTHER direction: pipe_model_correction
   # forces it OFF (diameter), never back on, since
@@ -636,7 +696,6 @@ CASSIA_cpp <- function(
     "LD_estim" = LD_estim,
     "sD_estim_T_count" = sD_estim_T_count,
     "LH_estim" = LH_estim,
-    "trees_grow" = trees_grow,
     "growth_decreases" = growth_decreases,
     "needle_mass_grows" = needle_mass_grows,
     "height_diameter_correction" = height_diameter_correction,
@@ -644,6 +703,7 @@ CASSIA_cpp <- function(
     "root_leaf_correction" = root_leaf_correction,
     "root_turnover" = root_turnover,
     "leaf_mass_correction" = leaf_mass_correction,
+    "leaf_area_from_leaf_mass" = leaf_area_from_leaf_mass,
     "cone_turnover" = cone_turnover,
     "phloem_trigger" = phloem_trigger,
     "mycorrhiza" = mycorrhiza,
@@ -740,9 +800,9 @@ CASSIA_cpp <- function(
       stop("the step-wise run supports the standard CASSIA path only (soil = FALSE, ecoevolutionary = FALSE)")
     }
     ptr <- cassia_init_cpp(run_start, end_year, weather_run, GPP_ref_in,
-                           pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
+                           pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param,
                            needle_mass_in,
-                           Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
+                           Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                            updated_settings)
     if (spinup_days > 0) cassia_step_cpp(ptr, as.integer(spinup_days))   # the handle starts at the real start
     return(structure(list(ptr = ptr, dates = as.Date(weather$dates), offset = spinup_days), class = "cassia_run"))
@@ -752,19 +812,19 @@ CASSIA_cpp <- function(
     out <- CASSIA_soil(start_year, end_year, weather, GPP_ref_in,
                        pPREL, t(parameters), common, t(ratios), t(sperling), parameters_R_in, # site,
                        needle_mass_in,
-                       Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, trenching_year,
+                       Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, trenching_year,
                        updated_settings)
   } else if (ecoevolutionary) {
     out <- CASSIA_eeo(start_year, end_year, weather, GPP_ref_in,
                       pPREL, t(parameters), common, t(ratios), t(sperling), parameters_R_in, phydro_param, # site,
                       needle_mass_in,
-                      Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, trenching_year,
+                      Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, trenching_year,
                       updated_settings)
   } else {
     out <- CASSIA_yearly(run_start, end_year, weather_run, GPP_ref_in,
-                         pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
+                         pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param,
                          needle_mass_in,
-                         Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
+                         Throughfall, surplus_c, nitrogen_change, nitrogen_contrast,
                          updated_settings)
     if (spinup_days > 0) out <- cassia_drop_spinup(out, nrow(weather_run), spinup_days)
   }

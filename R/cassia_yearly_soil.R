@@ -23,8 +23,6 @@
 #' @param pCASSIA_ratios Transposed ratio matrix from \code{\link{ratios_p}}.
 #' @param pCASSIA_sperling Transposed xylogenesis matrix from
 #'   \code{\link{sperling_p}}.
-#' @param no_trees Integer. Stand density (trees per hectare). Default 1010
-#'   for Hyytiälä.
 #' @param needle_mass_in Numeric. Initial needle mass (kg C).
 #' @param Throughfall Numeric. Throughfall fraction.
 #' @param settings Named list of model toggle flags. Built by

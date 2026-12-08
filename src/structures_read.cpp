@@ -34,6 +34,10 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.sR0 = temp6[0];
   std::vector<double> temp7 = input_parameters["sRc"];
   out.sRc = temp7[0];
+  std::vector<double> temp7b = input_parameters["sM0"];
+  out.sM0 = temp7b[0];
+  std::vector<double> temp7c = input_parameters["sMc"];
+  out.sMc = temp7c[0];
   std::vector<double> temp8 = input_parameters["growth.myco"];
   out.growth_myco = temp8[0];
   std::vector<double> temp9 = input_parameters["root.lifetime"];
@@ -126,6 +130,8 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.SLA = temp51[0];
   std::vector<double> temp52 = input_parameters["LR0"];
   out.LR0 = temp52[0];
+  std::vector<double> temp52b = input_parameters["LM0"];
+  out.LM0 = temp52b[0];
   std::vector<double> temp53 = input_sperling["myco.thresh"];
   out.mycorrhiza_threshold = temp53[0];
   std::vector<double> temp54 = input_sperling["starch0"];
@@ -289,6 +295,12 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.tau_N = temp130[0];
   std::vector<double> temp131 = input_parameters["sLc_litter"];
   out.sLc_litter = temp131[0];
+  std::vector<double> temp131b = input_parameters["nitrogen_balance0"];
+  out.nitrogen_balance0 = temp131b[0];
+  std::vector<double> temp131c = input_parameters["no_trees"];
+  out.no_trees = temp131c[0];
+  std::vector<double> temp131d = input_parameters["mycorrhized_fraction"];
+  out.mycorrhized_fraction = temp131d[0];
   std::vector<double> temp132 = input_parameters["theta_N_needles"];
   out.theta_N_needles = temp132[0];
   std::vector<double> temp133 = input_parameters["theta_N_roots"];
@@ -301,18 +313,22 @@ CASSIA_parameters make_CASSIA_parameters(Rcpp::DataFrame input_parameters,
   out.retrans_roots = temp136[0];
   std::vector<double> temp137 = input_parameters["retrans_myco"];
   out.retrans_myco = temp137[0];
-  std::vector<double> temp_theta_wood = input_parameters["theta_N_wood"];
-  out.theta_N_wood = temp_theta_wood[0];
-  std::vector<double> temp_theta_bud = input_parameters["theta_N_bud"];
-  out.theta_N_bud = temp_theta_bud[0];
   std::vector<double> temp138 = input_parameters["omega_litter"];
   out.omega_litter = temp138[0];
   std::vector<double> temp139 = input_parameters["alpha_litter"];
   out.alpha_litter = temp139[0];
   std::vector<double> temp140 = input_parameters["xi_offset_litter"];
   out.xi_offset_litter = temp140[0];
-  std::vector<double> temp141 = input_parameters["root_turnover_years"];
-  out.root_turnover_years = temp141[0];
+  std::vector<double> temp142 = input_parameters["mycorrhiza_turnover_years"];
+  out.mycorrhiza_turnover_years = temp142[0];
+  std::vector<double> temp143 = input_parameters["theta_N_bud"];
+  out.theta_N_bud = temp143[0];
+  std::vector<double> temp144 = input_parameters["theta_N_wall"];
+  out.theta_N_wall = temp144[0];
+  std::vector<double> temp145 = input_parameters["theta_N_height"];
+  out.theta_N_height = temp145[0];
+  std::vector<double> temp146 = input_parameters["theta_N_all"];
+  out.theta_N_all = temp146[0];
 
   return out;
 }

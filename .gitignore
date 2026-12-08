@@ -13,4 +13,6 @@ development_notebooks/*_cache/
 development_notebooks/*_files/
 CASSIA_equations/
 manuscript/
-manscript_orchemic/
+orchimic/
+/doc/
+/Meta/

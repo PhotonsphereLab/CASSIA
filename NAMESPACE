@@ -3,6 +3,7 @@
 export(CASSIA_cpp)
 export(CASSIA_yearly)
 export(PRELES_GPP)
+export(build_gpp_ref)
 export(calculate_VPD)
 export(cassia_day)
 export(cassia_init)

@@ -41,8 +41,17 @@ weather_original$dates <- as.Date(
            format = "%Y %j"))
 
 # Run with tests = TRUE so LH/LN are fixed to the calibrated values used in
-# the original R model
-out <- CASSIA_cpp(weather = weather_original, site = "Hyde", tests = TRUE)
+# the original R model. no_trees overridden to 1010 here specifically -
+# parameters_p's own default is 650 (validated against real
+# pine_foliage_biomass_ICOS/LAI_pine_ICOS for leaf_area_from_leaf_mass,
+# see fapar_leaf_area_comparison.Rmd), but Hyde_daily_original was
+# generated at 1010, and photosynthesis_per_stem (GPP/no_trees) feeds
+# sugar_model() directly - this comparison needs the same no_trees the
+# reference data itself used, not the current default.
+params_1010 <- parameters_p
+params_1010["no_trees", "Hyde"] <- 1010
+out <- CASSIA_cpp(weather = weather_original, site = "Hyde", tests = TRUE,
+                   parameters = params_1010)
 
 # Trim reference to matching years
 orig <- Hyde_daily_original[Hyde_daily_original$year %in% 2015:2017, ]

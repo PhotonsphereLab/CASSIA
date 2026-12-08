@@ -318,7 +318,6 @@ CASSIA_run <- CASSIA_cpp(
   needle_mass_in             = 0,
   Throughfall                = parameters_2015$Throughfall,
   photosynthesis_as_input    = FALSE,
-  nitrogen_balance           = 25,
   nitrogen_change            = FALSE,
   nitrogen_contrast          = FALSE,
   preles                     = TRUE,

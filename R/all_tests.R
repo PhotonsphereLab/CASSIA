@@ -4,7 +4,7 @@
 
 tests <- function() {
   # CASSIA extra parameters
-  needle_mass_in = 4.467638
+  needle_mass_in = 0
 
   # PRELES PARAMETERS
   # The values are taken from the Prebasso package!
@@ -167,7 +167,7 @@ load_data <- function(data_directory = "~/Documents/CASSIA_Calibration/Processed
 #' @export
 initialize_parameters <- function(calibration = FALSE, new_parameters = NULL) {
   # CASSIA extra parameters
-  needle_mass_in <- 4.467638
+  needle_mass_in <- 0
 
   N_parameters <- c(1/0.012, 0.0) # TODO: Fit the N parameters
   pPREL <-  c(413.0, 0.450, 0.118, 3.0,

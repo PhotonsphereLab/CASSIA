@@ -45,6 +45,25 @@ struct growth_state {
   // yet to set tomorrow's value).
   double N_retranslocated_today = 0.0;
 
+  // Mycorrhiza's own standing nitrogen account (2026-12-03), separate
+  // from the tree's shared nitrogen_balance - credited by the nitrogen
+  // the fungus keeps for itself (uptake.ectomycorrhizal_uptake minus
+  // uptake.ectomycorrhizal_transfer, the fraction actually handed to the
+  // tree; sugar_model.cpp's nitrogen_uptake()), debited by its own
+  // growth's N cost (actual_growth.cpp). Drives nitrogen_capacity.ecto
+  // instead of a slice of the tree's pool, so mycorrhiza's nitrogen
+  // status no longer depends on the tree's.
+  double mycorrhiza_nitrogen_balance = 0.0;
+
+  // Mycorrhiza's own standing carbon account (2026-12-03) - credited by
+  // today's realized sugar investment (myco_allocation_today,
+  // sugar_model.cpp), debited by whatever of it is actually converted to
+  // growth (actual_growth.cpp). Floored at 0 each day, which also means
+  // a single day's negative myco_allocation_today (possible since it is
+  // derived from PF, which is not always non-negative) just draws the
+  // standing balance down rather than ever producing negative growth.
+  double mycorrhiza_carbon_balance = 0.0;
+
   // Ring width
   double n_E_tot = 0.0;
   double n_W_tot = 0.0;
@@ -65,6 +84,8 @@ struct growth_state {
   double fD = 0.0;
   double sR = 0.0;
   double fR = 0.0;
+  double sM = 0.0;
+  double fM = 0.0;
   double n_rows = 0.0;
   double GH = 0.0;
   double GN = 0.0;
@@ -351,6 +372,11 @@ struct carbo_tracker_vector {
   std::vector<double> xylem_st = {0.0}; // Initial value from inputs
   std::vector<double> roots = {0.0}; // Initial value from inputs
   std::vector<double> to_mycorrhiza = {0.0}; // Initial value 0
+  // to_soil (2026-12-07): what to_mycorrhiza would have been had
+  // boolsettings.mycorrhiza been TRUE - root exudation, released when
+  // there's no fungal partner to receive it instead. See
+  // carbo_tracker's own soil field and sugar_model.cpp.
+  std::vector<double> to_soil = {0.0}; // Initial value 0
   std::vector<double> surplus = {0.0}; // Initial value 0
   double initial_amount = 0.0; // Initial value from inputs
   double B = 0.0;
@@ -362,6 +388,7 @@ struct carbo_tracker_vector {
     xylem_st.assign(new_size, 0.0);
     roots.assign(new_size, 0.0);
     to_mycorrhiza.assign(new_size, 0.0);
+    to_soil.assign(new_size, 0.0);
     surplus.assign(new_size, 0.0);
     // Note: initial_amount and B remain unchanged
   }
@@ -383,6 +410,7 @@ struct carbo_tracker_vector {
     print_value(xylem_st,      "xylem_st");
     print_value(roots,         "roots");
     print_value(to_mycorrhiza,"to_mycorrhiza");
+    print_value(to_soil,      "to_soil");
     print_value(surplus,       "surplus");
 
     std::cout << "initial_amount: " << initial_amount << "\n";
@@ -412,6 +440,11 @@ struct carbo_tracker {
   double xylem_st = 0.0; // Initial value from inputs
   double roots = 0.0; // Initial value from inputs
   double mycorrhiza = 0.0; // Initial value 0
+  // soil (2026-12-07): today's root exudation to the soil when
+  // boolsettings.mycorrhiza = FALSE - what would have gone to the
+  // fungus instead, released rather than retained or discarded. See
+  // sugar_model.cpp.
+  double soil = 0.0;
   double respiration = 0.0;
   double surplus = 0.0;
   double initial_amount = 0.0; // Initial value from inputs
@@ -592,7 +625,7 @@ struct Settings {
   // default (TRUE), matching storage_reset's own annual-reset semantics.
   // FALSE carries that state over continuously across years instead -
   // needed for ORCHIMIC's continuous multi-year runs (see
-  // manscript_orchemic/PROJECT_INSTRUCTIONS.md). Added 2026-11-09.
+  // orchimic/PROJECT_INSTRUCTIONS.md). Added 2026-11-09.
   bool soil_water_reset = true;
   bool storage_grows = false;
 
@@ -603,7 +636,6 @@ struct Settings {
   bool sD_estim_T_count = false;
 
   bool LH_estim = false;
-  bool trees_grow = false;
   bool growth_decreases = false;
   bool needle_mass_grows = false;
   bool height_diameter_correction = false;
@@ -652,6 +684,51 @@ struct Settings {
   // for THIS quantity only; leaf_area/sapwood/fAPAR stay on the old
   // pathway unchanged. See manuscript/paper_plan.Rmd Working Notes.
   bool leaf_mass_correction = false;
+
+  // leaf_area (sapwood/xylem/phloem allocation - fAPAR_and_LAI.cpp) is
+  // computed fresh each day from Repola's allometric needle-mass target
+  // (needle_mass_sapwood), independent of leaf_mass_correction's own real,
+  // accumulating leaf_mass pool above - the two can diverge. When TRUE,
+  // leaf_area is instead derived from YESTERDAY's leaf_mass (today's
+  // hasn't been set yet - actual_growth.cpp runs after this), converted
+  // from kg C back to dry mass via carbon_share, then to area via the
+  // real, sourced parameters.SLA (ICOS 2018) rather than
+  // fAPAR_and_LAI.cpp's own unsourced local LMA constant used by the
+  // default pathway - SLA sits in CASSIA_parameters already but was
+  // otherwise unused anywhere in src/*.cpp. Scoped to this path only, so
+  // the default pathway's sapwood/xylem/phloem outputs are untouched.
+  // Also redirects fAPAR itself (2026-12-06): instead of fAPAR_Tian's
+  // artificial within-year pattern (a fixed LAI constant smoothed by
+  // f_modifer/senescence purely to give it a seasonal shape), fAPAR is
+  // computed via the same Beer-Lambert relation (same 0.52 coefficient)
+  // from this real leaf_area converted to a per-ground-area LAI via
+  // no_trees. LAI is NOT doubled to an "all-sided" convention (tried and
+  // reverted, 2026-12-07) - Peltoniemi et al. (2015)'s often-quoted
+  // "Hyytiälä all-sided LAI ~8" is for the WHOLE STAND including
+  // understory, not pine alone, so it is the wrong comparison target for
+  // this single-pine-tree model. The project's own calibration data
+  // (smearII_data, load_data()) has real pine-only LAI in both
+  // conventions - LAI_pine_allsided (2001-2015: 3.63-4.70) and
+  // LAI_pine_ICOS (2008-2018: 4.23-5.18, likely the same SLA/source) -
+  // and leaf_area_today's un-doubled value already lands in that range
+  // on day 1 (~3.9); LAI itself is never passed to preles_cpp() (only the
+  // resulting fAPAR is), so this convention choice has no effect on GPP
+  // either way, only on which number gets reported as LAI. Closes most
+  // of task #10's canopy-feedback gap (orchimic/TASKS.md), since
+  // leaf_mass already carries its own genuine seasonal signal and Tian's
+  // smoothing would double-count it. Takes priority over fAPAR_Tian
+  // whenever both are set. Only meaningful paired with leaf_mass_correction = TRUE
+  // (otherwise leaf_mass is just the same memoryless Repola-based value
+  // this would otherwise replace it with) - not bundled into that toggle
+  // or into pipe_model_correction automatically, so it stays opt-in on
+  // top of either. Also gates growth.cpp's LD growth-rate fix (see that
+  // file's own comment, Eqn 19 of Schiestl-Aalto et al. 2015) - PF is
+  // normalized back to the reference leaf area before it feeds LD's own
+  // GPP-ratio proxy, since that ratio was validated only for
+  // weather-driven, foliage-independent GPP, and this toggle makes GPP
+  // foliage-driven.
+  bool leaf_area_from_leaf_mass = false;
+
   // tau_N, sLc_litter, and theta_N_*/retrans_* (nitrogen content of
   // needle/root/mycorrhiza litter net of retranslocation) all moved to
   // CASSIA_parameters (2026-11-09), along with tau_H/tau_R above - see
@@ -837,6 +914,8 @@ struct output_vector {
   resp_vector respiration_output = {};
   growth_vector nitrogen_capacity_vector = {};
   std::vector<double> nitrogen_balance = {0.0};
+  std::vector<double> mycorrhiza_carbon_balance = {0.0};
+  std::vector<double> mycorrhiza_nitrogen_balance = {0.0};
   uptake_structre_vector uptake_vector = {};
   std::vector<bool> tree_alive = {true};
   std::vector<double> sugar = {0.0};

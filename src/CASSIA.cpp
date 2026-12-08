@@ -145,16 +145,12 @@ static void cassia_init(CassiaRun& run,
 
                          std::vector<double> pPhydro,
 
-                         int no_trees,
-
                          double needle_mass_in, // The value of this should be 0 if you want the needle value to be calculated
                          double Throughfall,
 
                          bool surplus_c,
                          bool nitrogen_change,
                          bool nitrogen_contrast,
-
-                         double nitrogen_balance,
 
                          Rcpp::List settings) {
   /*
@@ -235,7 +231,12 @@ static void cassia_init(CassiaRun& run,
   all_out.culm_growth.diameter[0] = parameters.D0;
   all_out.culm_growth.diameter_potential[0] = parameters.D0;
   all_out.culm_growth.roots[0] = 2.8; // Pauliina, 2019
-  all_out.culm_growth.mycorrhiza[0] = 2.0; // TODO: make dynamic and find a better value
+  // Seeded at the same value as roots[0] (ECM:root ratio = 1.0 on day 1),
+  // rather than a bare 2.0 - Wallander et al. (2001) observed a standing
+  // ECM:fine-root biomass ratio of 1-2 in the field, so 1.0 sits inside
+  // that range instead of an unsourced guess. Still a fixed initial
+  // condition, not a spin-up - orchimic/TASKS.md task #11.
+  all_out.culm_growth.mycorrhiza[0] = all_out.culm_growth.roots[0];
 
   repola_out repola_values{};
   if (needle_mass_in == 0) { // The value of this should be 0 if you want the needle value to be calculated
@@ -340,13 +341,13 @@ static void cassia_init(CassiaRun& run,
   run.start_year = start_year;
   run.end_year = end_year;
   run.GPP_ref = GPP_ref;
-  run.no_trees = no_trees;
+  run.no_trees = (int) std::round(parameters.no_trees);
   run.needle_mass_in = needle_mass_in;
   run.Throughfall = Throughfall;
   run.surplus_c = surplus_c;
   run.nitrogen_change = nitrogen_change;
   run.nitrogen_contrast = nitrogen_contrast;
-  run.nitrogen_balance = nitrogen_balance;
+  run.nitrogen_balance = parameters.nitrogen_balance0;
   run.parSite = std::move(parSite);
   run.parGPP = std::move(parGPP);
   run.parET = std::move(parET);
@@ -517,6 +518,17 @@ static void cassia_step(CassiaRun& run) {
     if (boolsettings.needle_mass_grows) {
       repola_values = repola(all_out.culm_growth.diameter[index],
                              all_out.culm_growth.height[index], parameters); // Needle mass is then calculated on the net D and h values
+    } else if (needle_mass_in == 0) {
+      // needle_mass_grows == FALSE means needle mass stays at the
+      // originally calculated value (see this block's own header
+      // comment) - not "use needle_mass_in literally regardless of its
+      // value". With no manual override, that original value is Repola
+      // at the tree's fixed initial size (diameter[0]/height[0], same
+      // every year since they never change here), matching the day-0
+      // setup above exactly rather than silently zeroing m_N_tot out
+      // when needle_mass_in's default (0) reaches this branch.
+      repola_values = repola(all_out.culm_growth.diameter[0],
+                             all_out.culm_growth.height[0], parameters);
     } else {
       // Same dual-field consistency as the day-0 setup above - needle_mass_in
       // is kg C (sets m_N_tot directly); needle_mass (dry mass) derived
@@ -649,7 +661,7 @@ static void cassia_step(CassiaRun& run) {
       // only on the true first day of the whole run (year==start_year),
       // letting it carry over continuously across years instead - needed
       // for ORCHIMIC's continuous multi-year runs
-      // (manscript_orchemic/PROJECT_INSTRUCTIONS.md). 20.0 baseline
+      // (orchimic/PROJECT_INSTRUCTIONS.md). 20.0 baseline
       // matches PRELES's own Initials_snow.S (preles_test.cpp).
       bool preles_reset_state = (day == 0) && (boolsettings.soil_water_reset || year == start_year);
       if (preles_reset_state) {
@@ -828,6 +840,7 @@ static void cassia_step(CassiaRun& run) {
                     nitrogen_change,
                     nitrogen_contrast,
                     TRUE,
+                    boolsettings.mycorrhiza,
                     surplus_c,
                     tree_alive,
                     boolsettings.organ_level_sugar,
@@ -853,7 +866,8 @@ static void cassia_step(CassiaRun& run) {
                     tree_state,
                     all_out,
                     boolsettings,
-                    nitrogen_capacity);
+                    nitrogen_capacity,
+                    sugar.mycorrhiza);
 
       /*
        * Updating some parameters
@@ -952,8 +966,6 @@ Rcpp::List CASSIA_yearly(int start_year,
 
                          std::vector<double> pPhydro,
 
-                         int no_trees,
-
                          double needle_mass_in, // The value of this should be 0 if you want the needle value to be calculated
                          double Throughfall,
 
@@ -961,13 +973,11 @@ Rcpp::List CASSIA_yearly(int start_year,
                          bool nitrogen_change,
                          bool nitrogen_contrast,
 
-                         double nitrogen_balance,
-
                          Rcpp::List settings) {
   CassiaRun run;
   cassia_init(run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
-              pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
-              surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, settings);
+              pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall,
+              surplus_c, nitrogen_change, nitrogen_contrast, settings);
   while (!cassia_done(run)) {
     cassia_step(run);
   }
@@ -991,18 +1001,16 @@ SEXP cassia_init_cpp(int start_year,
                      Rcpp::DataFrame pCASSIA_ratios,
                      Rcpp::DataFrame pCASSIA_sperling,
                      std::vector<double> pPhydro,
-                     int no_trees,
                      double needle_mass_in,
                      double Throughfall,
                      bool surplus_c,
                      bool nitrogen_change,
                      bool nitrogen_contrast,
-                     double nitrogen_balance,
                      Rcpp::List settings) {
   Rcpp::XPtr<CassiaRun> run(new CassiaRun(), true);
   cassia_init(*run, start_year, end_year, weather, GPP_ref, pPREL, pCASSIA_parameters, pCASSIA_common,
-              pCASSIA_ratios, pCASSIA_sperling, pPhydro, no_trees, needle_mass_in, Throughfall,
-              surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, settings);
+              pCASSIA_ratios, pCASSIA_sperling, pPhydro, needle_mass_in, Throughfall,
+              surplus_c, nitrogen_change, nitrogen_contrast, settings);
   return run;
 }
 

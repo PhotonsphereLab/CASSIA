@@ -14,8 +14,34 @@ struct CASSIA_parameters {
   double Rm_R;
   double sR0;
   double sRc;
+
+  // Mycorrhiza's own onset/cessation thresholds (2026-12-04), an exact
+  // copy of sR0/sRc at the same default values per site - growth.cpp uses
+  // these to accumulate a separate development-stage variable (state.sM)
+  // and seasonal window (state.fM) for mycorrhiza, instead of reusing
+  // root's state.sR/state.fR directly as it did before. Same values today
+  // (so no behavioural change yet), but independently tunable - see
+  // orchimic/TASKS.md task #9 (mycorrhiza's seasonal timing is currently
+  // only root's borrowed timing; this is the parameter pair meant to let
+  // it diverge, e.g. toward a later/autumn-shifted window).
+  double sM0;
+  double sMc;
+
   double growth_myco;
+
+  // Root lifetime (years, Leppälammi-Kujansuu et al. 2014). Two roles:
+  // growth.cpp's root_as_Ding = FALSE branch uses it as a growth-rate
+  // denominator (LR = LR0/root_lifetime); actual_growth.cpp's
+  // root_turnover litter calc uses it as the standing-pool turnover time
+  // (1/root_lifetime spread over the May-Oct window). These were two
+  // separate parameters (root_lifetime here, root_turnover_years =
+  // 3 years for Hyde) until merged 2026-12-03 - same underlying
+  // biological quantity (fine-root lifespan), no reason for the growth
+  // equation and the litter equation to each fit their own number. Also
+  // fills in real Lettosuo/Väriö values (2.01/2) where root_turnover_years
+  // had none.
   double root_lifetime;
+
   double HH0;
   double sH0;
   double LH;
@@ -60,6 +86,25 @@ struct CASSIA_parameters {
   double d_increment; // ring-width equivalent of h_increment, for growth_proxy_height = FALSE (function_structures.h)
   double SLA;
   double LR0;
+
+  // Mycorrhiza's own potential-growth rate scale (2026-12-04), the same
+  // role LR0 plays for roots (LM = LM0/mycorrhiza_turnover_years, mirroring
+  // LR = LR0/root_lifetime, growth.cpp) - previously growth.cpp's mycorrhiza
+  // ceiling (state.ecto's potential, GM) reused LR directly, meaning no
+  // amount of growth.myco-credited carbon could ever grow mycorrhiza past
+  // roughly root's own rate: the ceiling, not the carbon credit, was the
+  // binding constraint (confirmed empirically - sweeping growth.myco over
+  // two orders of magnitude left realized growth completely unchanged).
+  // LR0 itself has no independent literature source either (unsourced in
+  // data-raw/building_data.R, same as LD0/LN0/LH0 - all originally fitted
+  // via Excel Solver against real growth data, Schiestl-Aalto et al. 2015)
+  // - LM0 is the same kind of quantity, fitted here against the
+  // ECM:fine-root standing-biomass ratio (Wallander et al. 2001's observed
+  // 1-2, also close to the disconnected Mycofon parameter set's own
+  // optimal_root_fungal_biomass_ratio = 0.9) rather than against direct
+  // growth-rate measurements, since none exist for this pool.
+  double LM0;
+
   double mycorrhiza_threshold;
   double starch0;
   double sugar0;
@@ -157,16 +202,68 @@ struct CASSIA_parameters {
   double tau_R;
   double tau_N;
   double sLc_litter;
+
+  // The tree's shared nitrogen_balance pool's initial value (2026-12-04) -
+  // previously a bare `nitrogen_balance = 25` argument on CASSIA_cpp()
+  // itself, the one initial-pool value not living in this table alongside
+  // every other one (starch0/sugar0/etc., sperling_p). Moved here for the
+  // same reason tau_H/tau_R/tau_N/sLc_litter above were (2026-11-09): a
+  // real per-site initial condition belongs in the parameter table, not a
+  // hardcoded one-size-fits-all literal in the R signature - confirmed
+  // (development_notebooks/nitrogen_scenarios.Rmd) that sweeping this value
+  // doesn't meaningfully test anything on its own anyway, since
+  // nitrogen_uptake() (orchimic/TASKS.md task #1) swamps any starting
+  // value within about a year regardless of where it began.
+  double nitrogen_balance0;
+
+  // Stand density (trees per hectare), used only as a per-hectare-to-
+  // per-stem unit-conversion divisor (growth.cpp/CASSIA.cpp:
+  // photosynthesis_per_stem = GPP / no_trees * 10000/1000) - not a
+  // dynamic stand-density model (no self-thinning/mortality mechanism
+  // exists anywhere in this codebase; stored as a plain double here like
+  // every other parameter, cast to int where used). Previously a bare
+  // `no_trees = 1010` default on CASSIA_cpp() itself, with the only place
+  // `site` had any real effect anywhere in the model being a hardcoded
+  // `if (site == "HF_China") no_trees <- 1044` override (2026-12-06) -
+  // every other parameter already reads from position/row 1 of whatever
+  // table is passed regardless of `site`, so that override was already
+  // inconsistent with how the rest of the model treats `site` (which does
+  // not otherwise select a parameter-table column at all - a separate,
+  // larger limitation not addressed here). Moved into this table for the
+  // same reason nitrogen_balance0 was: a real per-site value belongs here,
+  // not a hardcoded literal/conditional in the R signature. Same value
+  // (1010) applied to Hyde/Lettosuo/Väriö, matching the prior default;
+  // HF_China's 1044 override is no longer applied automatically - pass a
+  // parameters table with `no_trees` set to 1044 in its first column if
+  // running that site specifically, the same way any other
+  // not-really-`site`-selected parameter already has to be handled.
+  double no_trees;
+
+  // Fraction of the fine-root system colonized by ectomycorrhizal fungi
+  // (sugar_model.cpp's nitrogen_uptake()) - when boolsettings.mycorrhiza
+  // is TRUE, only the non-colonized (1 - mycorrhized_fraction) share of
+  // root_biomass does its own direct N uptake, since the colonized share
+  // relies on the fungal partner instead; when mycorrhiza is FALSE, the
+  // full root system does its own uptake (no fungus to defer to) and
+  // mycorrhized_fraction has no effect. Helmisaari et al. (2009, Tree
+  // Physiology 29:445-456) - boreal Scots pine/Norway spruce sites
+  // (including Juupajoki, Hyytiälä's own municipality): "all the short
+  // roots... were EcM", ">90% of all root tips in the organic layer were
+  // mycorrhizal". Same value applied to all three sites - no site-
+  // specific colonization data checked.
+  double mycorrhized_fraction;
+
+  // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
+  // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
+  // mass (the literature's own units); see data-raw/building_data.R.
+  // Live-tissue values (growth N costs, gross litter N); retrans_* are
+  // resorption on a concentration basis (2026-11-29, re-applied 2026-12-08).
   double theta_N_needles;
   double theta_N_roots;
   double theta_N_myco;
   double retrans_needles;
   double retrans_roots;
   double retrans_myco;
-  // Live-tissue N concentrations for growth N costs (mg N / g dry mass, 2026-11-29);
-  // needles and roots use theta_N_needles / theta_N_roots above (live values).
-  double theta_N_wood;
-  double theta_N_bud;
 
   // Needle litter timing (2026-11-10): skew-normal over day-of-year,
   // replacing the earlier sLc_litter/fS^2-accumulator design - see
@@ -177,11 +274,19 @@ struct CASSIA_parameters {
   double alpha_litter;
   double xi_offset_litter;
 
-  // Root turnover time (years), actual_growth.cpp's root_turnover daily
-  // litter fraction - moved out of that file's hardcoded placeholder
-  // (2026-11-16) so it can be fit against real fine-root biomass data
-  // without recompiling; see manuscript/root_litter_fitting.
-  double root_turnover_years;
+  // Mycorrhizal turnover time (years), actual_growth.cpp's root_turnover
+  // daily litter fraction. 2026-12-03, Meyer et al. (2010).
+  double mycorrhiza_turnover_years;
+
+  // sugar_model.cpp's nitrogen_storage(): tissue N-content capacity
+  // thresholds (kg N/kg C), one per organ, now real parameters instead of
+  // hardcoded literals - needles/roots/mycorrhiza reuse the existing
+  // theta_N_needles/theta_N_roots/theta_N_myco above rather than a
+  // separate number. 2026-12-03.
+  double theta_N_bud;
+  double theta_N_wall;
+  double theta_N_height;
+  double theta_N_all;
 };
 
 struct CASSIA_common {

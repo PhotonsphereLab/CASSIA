@@ -9,7 +9,8 @@ void actual_growth(int day,
                    growth_state& tree_state,
                    output_vector& all_out,
                    Settings boolsettings,
-                   growth_out nitrogen_capacity) {
+                   growth_out nitrogen_capacity,
+                   double myco_allocation_today) {
 
   // Nitrogen content of litter, net of retranslocation (2026-11-05).
   // theta_N_* are LIVE-tissue N concentrations and retrans_* resorption
@@ -17,6 +18,16 @@ void actual_growth(int day,
   // = theta_N_* x (1 - retrans_*); the resorbed part is credited back to the
   // tree's N balance (N_retranslocated_today). Sources: data-raw/building_data.R.
   double needle_litter_N_retrans = 0.0, root_litter_N_retrans = 0.0, myco_litter_N_retrans = 0.0;
+
+  // day is 0-indexed here (day==0 is Jan 1); day_of_year is converted to
+  // the 1-indexed convention (1-366) the R-side fit used - shared by
+  // root_turnover's own fixed-window spread, leaf_mass_correction's
+  // needle litter, cone_turnover's cone litter, and (2026-12-03) the
+  // Mycorrhiza section's own growth-release window below - none of which
+  // depend on either of the others being on. Moved to the top of the
+  // function so the Mycorrhiza section (which runs before the
+  // root/mycorrhiza turnover section below) can use it too.
+  double day_of_year = static_cast<double>(day) + 1.0;
 
   // CASSIA has no standalone branch biomass pool yet (see fAPAR_and_LAI.cpp's
   // form-factor-only branch split) - mass and N populated with 0 so the
@@ -77,17 +88,72 @@ void actual_growth(int day,
   /*
    * Mycorrhiza
    *
-   * No dedicated nitrogen-capacity threshold exists for mycorrhiza (see
-   * nitrogen_storage() in sugar_model.cpp); it is gated the same way as
-   * roots, immediately above.
+   * Same two-stage pattern every other organ already uses: growth.cpp
+   * sets a potential (tree_state.ecto, copied from root's own GR - not
+   * because realized growth should match root's amount, but because GR
+   * already carries root's seasonal timing, state.fR, zero outside day
+   * 149-319); this section then caps the realized amount by what's
+   * actually available, same as storage/nitrogen capacity already does
+   * for every other organ above.
+   *
+   * What mycorrhiza caps its potential by is different from the other
+   * organs, though: its own standing carbon account
+   * (tree_state.mycorrhiza_carbon_balance, function_structures.h),
+   * credited by myco_allocation_today (sugar_model.cpp's myco_allocation,
+   * an explicit argument since it's an absolute realized carbon amount,
+   * not a 0-1 ratio like the storage struct's other per-organ fields) and
+   * released at a genuine carbon-availability rate
+   * (1/mycorrhiza_turnover_years in days - the same role root.lifetime
+   * plays for roots' own growth-rate formula) rather than all at once.
+   * Flooring the balance at 0 before computing growth (rather than
+   * flooring the growth itself) means a single day's negative
+   * myco_allocation_today (PF, the photosynthesis flux it is derived
+   * from, is not always non-negative) just draws the standing balance
+   * down instead of ever producing negative growth.
+   *
+   * Without the potential-growth ceiling (2026-12-03, real bug fix): the
+   * balance-driven release had no seasonal gate at all - confirmed on a
+   * real Hyde run, 212 of 271 Dec/Jan/Feb days had nonzero mycorrhiza
+   * growth (vs. 0 of 271 for roots), since carbon credited in summer just
+   * kept trickling out as "growth" all through winter. Crediting
+   * (myco_allocation_today into the balance) still happens unconditionally
+   * year-round - only the realized-growth step is capped by the ceiling.
+   *
+   * Nitrogen capacity (nitrogen_capacity.ecto, driven by its own standing
+   * account, tree_state.mycorrhiza_nitrogen_balance - see sugar_model.cpp)
+   * applies on top, same as every other organ.
    */
-  double storage_mycorrhiza;
-  if (boolsettings.organ_level_sugar) {
-    storage_mycorrhiza = storage.roots;
-  } else {
-    storage_mycorrhiza = storage.needles;
-  }
-  tree_state.ecto = tree_state.ecto * std::min(storage_mycorrhiza, nitrogen_capacity.roots);
+  // Carbon-balance release (2026-12-04): the labile reserve itself is the
+  // day's supply, not rate-limited by mycorrhiza_turnover_years - that
+  // parameter is the STRUCTURAL litter/death rate of the standing biomass
+  // pool (below, the root_turnover block), a different physical quantity
+  // from how fast a non-structural carbon reserve can be drawn down into
+  // growth. Reusing it here (as a "myco_daily_release_rate" throttle,
+  // 2026-12-03 - 2026-12-04) coupled the two: with turnover_years at
+  // Meyer et al. (2010)'s fast ERM reading (50 days), the resulting
+  // ~2%/day release cap made growth.myco-credited carbon pile up in the
+  // reserve unconverted regardless of its value (confirmed empirically -
+  // sweeping growth.myco from 0.3 to 12.4 left realized growth completely
+  // unchanged, only mycorrhiza_carbon_balance grew). Every other organ's
+  // own potential-then-actual pattern (growth.cpp sets a potential;
+  // this file caps it by storage/nitrogen) has no such extra rate-limiting
+  // step either - this now matches that.
+  double myco_potential = tree_state.ecto;
+  tree_state.mycorrhiza_carbon_balance = std::max(0.0, tree_state.mycorrhiza_carbon_balance + myco_allocation_today);
+  double myco_supply = tree_state.mycorrhiza_carbon_balance;
+  tree_state.ecto = std::min(myco_potential, myco_supply) * nitrogen_capacity.ecto;
+  tree_state.mycorrhiza_carbon_balance -= tree_state.ecto;
+
+  // Debit mycorrhiza's own nitrogen account for today's growth (credited
+  // in sugar_model.cpp from what the fungus keeps of its own uptake) -
+  // same theta_N_myco-based per-unit-growth cost every other organ's own
+  // nitrogen_balance debit uses (theta_N_* is kg N/kg C, 2026-12-03 - see
+  // data-raw/building_data.R). Not gated on nitrogen_change - unlike that
+  // debit, this one is harmless to leave unconditional: the balance is
+  // only ever read (sugar_model.cpp's nitrogen_capacity.ecto) when
+  // nitrogen_change is true, since nitrogen_change = false forces
+  // nitrogen_capacity.ecto to 1.0 unconditionally either way.
+  tree_state.mycorrhiza_nitrogen_balance -= parameters.theta_N_myco * tree_state.ecto;
 
   /*
    * GD
@@ -116,15 +182,8 @@ void actual_growth(int day,
   // Culmulative
   all_out.culm_growth.height[days_gone + day]   = all_out.culm_growth.height[index_ref] + tree_state.height;
 
-  // day is 0-indexed here (day==0 is Jan 1); day_of_year is converted to
-  // the 1-indexed convention (1-366) the R-side fit used - shared by
-  // root_turnover's own fixed-window spread immediately below,
-  // leaf_mass_correction's needle litter, and cone_turnover's cone litter
-  // further down, none of which depend on either of the others being on.
-  double day_of_year = static_cast<double>(day) + 1.0;
-
   // Root/mycorrhiza turnover (litter): per-day rate is a flat
-  // (1/root_turnover_years)/183 fraction of the standing pool within a
+  // (1/root_lifetime)/183 fraction of the standing root pool within a
   // fixed day 121-303 (1 May - 30 Oct) window, zero outside - mirrors
   // cone_turnover's own fixed-window spread below. Previously scaled by
   // a senescence DEGREE derived from photosynthesis.fS (leaf area's own
@@ -142,24 +201,46 @@ void actual_growth(int day,
   // paper measured that directly), so this is still a simplification,
   // not a validated shape; see manuscript/root_litter_fitting/
   // root_litter_fitting.Rmd for the full literature write-up and
-  // caveats. Spreading the annual total (1/root_turnover_years) evenly
-  // over the window also matches how the source literature itself
-  // defines fine-root litter production (FRB / longevity-in-years), see
-  // that notebook's Sect. 3.1.
+  // caveats. Spreading the annual total (1/root_lifetime) evenly over
+  // the window also matches how the source literature itself defines
+  // fine-root litter production (FRB / longevity-in-years), see that
+  // notebook's Sect. 3.1.
   //
-  // NOTE: parameters.root_lifetime looks like the natural rate to reuse
-  // here (same role as n_age plays for needles) but is NA for this site's
-  // parameter table - it is currently only read by growth.cpp's
-  // root_as_Ding == FALSE branch, which nothing in this session's runs
-  // exercises (root_as_Ding defaults TRUE). Using it as-is would silently
-  // NaN the whole run the moment root_turnover is enabled, so a separate,
-  // real parameter (root_turnover_years, moved out of this file 2026-11-16
-  // so it's fittable without recompiling - see manuscript/root_litter_fitting)
-  // is used instead until root_lifetime itself is actually populated/validated.
+  // root_lifetime (2026-12-03): this rate used to be a separate parameter,
+  // root_turnover_years (3 years for Hyde, NA for Lettosuo/Väriö),
+  // introduced 2026-11-16 specifically because root_lifetime - despite
+  // being the natural rate to reuse here, same role n_age plays for
+  // needles - was only ever read by growth.cpp's root_as_Ding == FALSE
+  // branch (dead by default; root_as_Ding defaults TRUE) and using it
+  // directly would have risked an unvalidated value silently changing
+  // live output. That constraint no longer applies - root_turnover_years
+  // was a placeholder (3) pending exactly the real fit root_lifetime
+  // already had (Leppälammi-Kujansuu et al. 2014: 1.7/2.01/2 years for
+  // Hyde/Lettosuo/Väriö) - so the two were merged into root_lifetime
+  // alone, which also fills in the previously-NA Lettosuo/Väriö rates.
+  //
+  // Mycorrhiza has its own, genuinely faster rate
+  // (mycorrhiza_turnover_years, final_parameters.h) rather than sharing
+  // root_lifetime - Meyer et al. (2010)'s extraradical mycelium (ERM)
+  // turnover of 10-100 days, not root tissue's own multi-year turnover;
+  // see data-raw/building_data.R for the citation.
+  //
+  // Litter window (2026-12-06, task #13): mycorrhiza's litter used to
+  // share root's exact 121-303 window, but growth.cpp's own mycorrhiza
+  // growth window (day_M_start/day_M_end) runs 170-350 - so days 304-350
+  // could grow with litter already switched off for the year. Extended
+  // the litter window's END day to 350 to match growth.cpp's day_M_end;
+  // the START day is left at 121 (shared with root) since there's no
+  // independent timing evidence for mycorrhiza's litter onset either -
+  // this only closes the mismatch on the late side.
   if (boolsettings.root_turnover) {
     double daily_turnover_fraction = 0.0;
+    double myco_daily_turnover_fraction = 0.0;
     if (day_of_year >= 121.0 && day_of_year <= 303.0) {
-      daily_turnover_fraction = (1.0 / parameters.root_turnover_years) / 183.0;
+      daily_turnover_fraction = (1.0 / parameters.root_lifetime) / 183.0;
+    }
+    if (day_of_year >= 121.0 && day_of_year <= 350.0) {
+      myco_daily_turnover_fraction = (1.0 / parameters.mycorrhiza_turnover_years) / 230.0;
     }
 
     // Pipe-model litter boost (mirrors needle litter's litter_boost_today,
@@ -180,7 +261,7 @@ void actual_growth(int day,
       tree_state.R_bal_current, tree_state.max_roots_running, parameters.tau_R);
 
     double root_litter_today = all_out.culm_growth.roots[index_ref] * daily_turnover_fraction * root_bal_boost_today;
-    double myco_litter_today = all_out.culm_growth.mycorrhiza[index_ref] * daily_turnover_fraction;
+    double myco_litter_today = all_out.culm_growth.mycorrhiza[index_ref] * myco_daily_turnover_fraction;
 
     all_out.culm_growth.roots[days_gone+day]      = std::max(0.0, all_out.culm_growth.roots[index_ref]      - root_litter_today + tree_state.roots);
     all_out.culm_growth.mycorrhiza[days_gone+day] = std::max(0.0, all_out.culm_growth.mycorrhiza[index_ref] - myco_litter_today + tree_state.ecto);
@@ -192,13 +273,13 @@ void actual_growth(int day,
     all_out.root_litter[days_gone+day]       = root_litter_today;
     all_out.mycorrhiza_litter[days_gone+day] = myco_litter_today;
 
-    // theta_N_* are stored as mg N / g dry mass (e.g. 7.7, 3.0) - divide by
-    // 1000 to get the kg N / kg dry mass fraction this formula needs. Missing
-    // this conversion inflated all litter N output 1000x (found 2026-11-18,
-    // manuscript/nitrogen_uptake Sect. "Open items" - litter N was 2-3 orders
-    // of magnitude above real reference rows even after biomass settled).
-    double root_litter_N_gross = parameters.theta_N_roots / 1000.0 / parameters.carbon_share * root_litter_today;
-    double myco_litter_N_gross = parameters.theta_N_myco  / 1000.0 / parameters.carbon_share * myco_litter_today;
+    // theta_N_* are kg N / kg C (2026-12-03 - see data-raw/building_data.R),
+    // directly multipliable against litter_today (kg C) for kg N. Previously
+    // stored as mg N / g dry mass, needing /1000/carbon_share here - missing
+    // that conversion once inflated all litter N output 1000x (found
+    // 2026-11-18, manuscript/nitrogen_uptake Sect. "Open items").
+    double root_litter_N_gross = parameters.theta_N_roots * root_litter_today;
+    double myco_litter_N_gross = parameters.theta_N_myco  * myco_litter_today;
     root_litter_N_retrans = root_litter_N_gross * parameters.retrans_roots;
     myco_litter_N_retrans = myco_litter_N_gross * parameters.retrans_myco;
     all_out.root_litter_N[days_gone+day]       = root_litter_N_gross - root_litter_N_retrans;
@@ -272,9 +353,8 @@ void actual_growth(int day,
     all_out.culm_growth.needle_litter[days_gone+day] = all_out.culm_growth.needle_litter[index_ref] + needle_litter_today;
     all_out.needle_litter[days_gone+day] = needle_litter_today;
 
-    // theta_N_needles is the live needle N (mg N / g dry mass) - same /1000 fix as root/myco above;
-    // retrans_needles is on a concentration basis (1 - 4.9/12), so litter N = 4.9 mg N / g (C:N ~104).
-    double needle_litter_N_gross = parameters.theta_N_needles / 1000.0 / parameters.carbon_share * needle_litter_today;
+    // theta_N_needles is kg N / kg C (2026-12-03) - same as root/myco above.
+    double needle_litter_N_gross = parameters.theta_N_needles * needle_litter_today;
     needle_litter_N_retrans = needle_litter_N_gross * parameters.retrans_needles;
     all_out.needle_litter_N[days_gone+day] = needle_litter_N_gross - needle_litter_N_retrans;
   }
