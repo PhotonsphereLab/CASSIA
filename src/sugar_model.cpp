@@ -249,7 +249,21 @@ uptake_structre nitrogen_uptake(double N,
     ? ectomycorrhizal_uptake_capacity_areal * (N * effective_soil_depth) / (ectomycorrhizal_uptake_capacity_areal + N * effective_soil_depth)
     : 0.0;
 
-  double root_uptake_fraction = mycorrhiza_on ? (1.0 - mycorrhized_fraction) : 1.0;
+  // mycorrhized_fraction (2026-12-08 follow-on, orchimic task #1): now a
+  // ceiling, not a fixed value - 90% colonization (Helmisaari et al. 2009)
+  // assumes a functioning fungal partner actually exists at that scale.
+  // When standing mycorrhizal_biomass can't support that (e.g. after the
+  // collapse found in task #17 - mycorrhiza_biomass << root_biomass),
+  // capping the colonized share at the real mycorrhizal:root biomass ratio
+  // instead gives root back its own direct uptake capacity rather than
+  // assuming 90% is handled by a fungal partner that barely exists -
+  // previously left root_uptake_fraction pinned at 0.1 regardless, making
+  // total uptake too low exactly when the tree could least afford it
+  // (part of the root-biomass death-spiral feedback found the same day).
+  double mycorrhized_fraction_effective = mycorrhiza_on
+    ? std::min(mycorrhized_fraction, root_biomass > 0.0 ? mycorrhizal_biomass / root_biomass : 0.0)
+    : 0.0;
+  double root_uptake_fraction = mycorrhiza_on ? (1.0 - mycorrhized_fraction_effective) : 1.0;
   double root_uptake_capacity_areal = root_uptake_fraction * root_biomass_areal * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
   double root_uptake_areal = root_uptake_capacity_areal * (N * effective_soil_depth) / (root_uptake_capacity_areal + N * effective_soil_depth);
 
