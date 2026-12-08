@@ -137,10 +137,23 @@ void actual_growth(int day,
   // own potential-then-actual pattern (growth.cpp sets a potential;
   // this file caps it by storage/nitrogen) has no such extra rate-limiting
   // step either - this now matches that.
+  // Law of the minimum (2026-12-08 follow-on, orchimic task #1/#17): every
+  // other organ expresses each limiting factor as a 0-1 RATIO (storage,
+  // nitrogen_capacity) and takes min() of those ratios before multiplying
+  // potential - e.g. GD below: tree_state.GD * min(storage_GD,
+  // nitrogen_capacity.wall). Mycorrhiza previously took
+  // min(potential, carbon_supply_AMOUNT) first, then multiplied the result
+  // by the nitrogen RATIO afterward - compounding both constraints instead
+  // of applying only the more-limiting one, double-penalising growth
+  // whenever nitrogen was already the dominant constraint (which is most
+  // days - see mycorrhiza_nitrogen_balance below). carbon_capacity_ecto
+  // puts carbon on the same 0-1 ratio footing as every other organ's
+  // "storage" so the two can be compared like-for-like.
   double myco_potential = tree_state.ecto;
   tree_state.mycorrhiza_carbon_balance = std::max(0.0, tree_state.mycorrhiza_carbon_balance + myco_allocation_today);
   double myco_supply = tree_state.mycorrhiza_carbon_balance;
-  tree_state.ecto = std::min(myco_potential, myco_supply) * nitrogen_capacity.ecto;
+  double carbon_capacity_ecto = myco_potential > 0.0 ? std::min(myco_supply / myco_potential, 1.0) : 1.0;
+  tree_state.ecto = myco_potential * std::min(carbon_capacity_ecto, nitrogen_capacity.ecto);
   tree_state.mycorrhiza_carbon_balance -= tree_state.ecto;
 
   // Debit mycorrhiza's own nitrogen account for today's growth (credited
@@ -152,7 +165,20 @@ void actual_growth(int day,
   // only ever read (sugar_model.cpp's nitrogen_capacity.ecto) when
   // nitrogen_change is true, since nitrogen_change = false forces
   // nitrogen_capacity.ecto to 1.0 unconditionally either way.
-  tree_state.mycorrhiza_nitrogen_balance -= parameters.theta_N_myco * tree_state.ecto;
+  //
+  // Floored at 0 (2026-12-08), matching mycorrhiza_carbon_balance's own
+  // flooring just above: a real standing N pool can be depleted to zero,
+  // not go into debt. Previously unfloored, this balance ran chronically
+  // negative (confirmed: mean -0.20 kg N, negative on 97% of days over a
+  // real 19-year Hyde run) - every subsequent credit had to climb back out
+  // of that hole before nitrogen_capacity.ecto could rise above ~0 at all,
+  // not just stop the debit outpacing the credit (theta_N_myco = 0.085
+  // kg N/kg C is ~11x roots' own rate, so even modest realized growth is
+  // N-expensive). Flooring doesn't change today's capacity when already
+  // fully depleted (0 either way) but fixes the recovery dynamics - a
+  // credit counts immediately instead of first repaying an artificial debt.
+  tree_state.mycorrhiza_nitrogen_balance = std::max(0.0,
+    tree_state.mycorrhiza_nitrogen_balance - parameters.theta_N_myco * tree_state.ecto);
 
   /*
    * GD
