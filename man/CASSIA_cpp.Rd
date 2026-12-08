@@ -551,6 +551,18 @@ dynamics and mycorrhizal interactions for an individual Scots pine in boreal
 conditions. Built-in parameter sets and weather data are included for
 Hyytiälä (\code{"Hyde"}) and Lettosuo.
 }
+\section{Spin-up}{
+On the standard path (\code{soil = FALSE}, \code{ecoevolutionary = FALSE}) every
+run starts with a spin-up of \code{CASSIA_SPINUP_YEARS} years (20; a constant in
+\code{R/CASSIA_cpp.R}, 0 switches it off). The spin-up weather is the first
+\code{CASSIA_SPINUP_CYCLE} (10) years of \code{weather}, repeated in calendar order into the
+years before it. During the spin-up the tree keeps its initial size: height and diameter are
+reset to \code{h0} and \code{D0} at the start of each spin-up year and of the first real
+year, while needle cohorts, roots, mycorrhiza, storage and soil water evolve. The GPP
+reference (\code{GPP_ref_in}) is built from \code{weather} alone. The outputs cover the
+dates of \code{weather} only.
+}
+
 \examples{
 \dontrun{
 weather_original$dates <- as.Date(

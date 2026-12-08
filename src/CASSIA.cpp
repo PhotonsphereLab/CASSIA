@@ -506,6 +506,14 @@ static void cassia_step(CassiaRun& run) {
       index = 0;
     }
 
+    // Spin-up at fixed tree size (Settings::spinup_years): during the spin-up
+    // years and at the first real year, start the year from h0 / D0 again.
+    if (boolsettings.spinup_years > 0 && index > 0 && year <= start_year + boolsettings.spinup_years) {
+      all_out.culm_growth.height[index] = parameters.h0;
+      all_out.culm_growth.diameter[index] = parameters.D0;
+      all_out.culm_growth.diameter_potential[index] = parameters.D0;
+    }
+
     if (boolsettings.needle_mass_grows) {
       repola_values = repola(all_out.culm_growth.diameter[index],
                              all_out.culm_growth.height[index], parameters); // Needle mass is then calculated on the net D and h values

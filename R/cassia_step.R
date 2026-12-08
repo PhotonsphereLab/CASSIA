@@ -50,8 +50,10 @@ cassia_step <- function(run, n = 1) {
 cassia_day <- function(run) {
   stopifnot(inherits(run, "cassia_run"))
   cursor <- cassia_cursor_cpp(run$ptr)
-  list(date = if (cursor$done) as.Date(NA) else run$dates[cursor$days_done + 1],
-       days_done = cursor$days_done, days_total = cursor$days_total, done = cursor$done)
+  off <- if (is.null(run$offset)) 0L else run$offset          # spin-up days, run at cassia_init()
+  done_real <- cursor$days_done - off
+  list(date = if (cursor$done) as.Date(NA) else run$dates[done_real + 1],
+       days_done = done_real, days_total = cursor$days_total - off, done = cursor$done)
 }
 
 #' @rdname cassia_step_api
@@ -67,9 +69,11 @@ cassia_set_forcing <- function(run, values) {
 cassia_outputs <- function(run) {
   stopifnot(inherits(run, "cassia_run"))
   n <- cassia_cursor_cpp(run$ptr)$days_done
+  off <- if (is.null(run$offset)) 0L else run$offset          # spin-up days are not returned
   lapply(cassia_outputs_cpp(run$ptr), function(df) {
-    if (n >= nrow(df)) return(df)
-    df <- df[seq_len(n), , drop = FALSE]
+    if (off == 0 && n >= nrow(df)) return(df)
+    df <- df[seq_len(min(n, nrow(df))), , drop = FALSE]
+    if (off > 0) df <- df[-seq_len(min(off, nrow(df))), , drop = FALSE]
     rownames(df) <- NULL
     df
   })

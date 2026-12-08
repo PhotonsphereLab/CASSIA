@@ -221,6 +221,15 @@
 #'   to \code{TRUE} alongside \code{pipe_model_correction = TRUE} does not
 #'   override that. Independent of \code{pipe_model_correction}, this
 #'   argument is left at its own default. Default \code{TRUE}.
+#' @section Spin-up: On the standard path (\code{soil = FALSE}, \code{ecoevolutionary = FALSE}) every
+#'   run starts with a spin-up of \code{CASSIA_SPINUP_YEARS} years (20; a constant in
+#'   \code{R/CASSIA_cpp.R}, 0 switches it off). The spin-up weather is the first
+#'   \code{CASSIA_SPINUP_CYCLE} (10) years of \code{weather}, repeated in calendar order into the
+#'   years before it. During the spin-up the tree keeps its initial size: height and diameter are
+#'   reset to \code{h0} and \code{D0} at the start of each spin-up year and of the first real
+#'   year, while needle cohorts, roots, mycorrhiza, storage and soil water evolve. The GPP
+#'   reference (\code{GPP_ref_in}) is built from \code{weather} alone. The outputs cover the
+#'   dates of \code{weather} only.
 #' @param root_leaf_correction Logical. If \code{TRUE}, root growth is
 #'   damped (same Mäkelä 1999 eqn 28 mechanism as
 #'   \code{height_diameter_correction}, damping-only) toward a target
@@ -710,17 +719,33 @@ CASSIA_cpp <- function(
       nrow(weather), weather$dates[1], weather$dates[nrow(weather)]))
   }
 
+  # Spin-up at fixed tree size (CASSIA_SPINUP_YEARS, end of this file; standard path only): the
+  # C++ core runs the spin-up years in front of the real weather and resets height and diameter
+  # to h0/D0 at the start of each of them and of the first real year (setting spinup_years).
+  # GPP_ref_in is forced first, so its default is built from the real weather only.
+  force(GPP_ref_in)
+  spinup <- if (!soil && !ecoevolutionary) as.integer(CASSIA_SPINUP_YEARS) else 0L
+  weather_run <- weather
+  run_start <- start_year
+  if (spinup > 0) {
+    weather_run <- cassia_spinup_weather(weather, spinup, CASSIA_SPINUP_CYCLE)
+    run_start <- start_year - spinup
+  }
+  spinup_days <- nrow(weather_run) - nrow(weather)
+  updated_settings$spinup_years <- spinup
+
   # Step-wise run (cassia_init()): same set-up as CASSIA_yearly, returned as a run handle
   if (.return_run) {
     if (soil || ecoevolutionary) {
       stop("the step-wise run supports the standard CASSIA path only (soil = FALSE, ecoevolutionary = FALSE)")
     }
-    ptr <- cassia_init_cpp(start_year, end_year, weather, GPP_ref_in,
+    ptr <- cassia_init_cpp(run_start, end_year, weather_run, GPP_ref_in,
                            pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
                            needle_mass_in,
                            Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
                            updated_settings)
-    return(structure(list(ptr = ptr, dates = as.Date(weather$dates)), class = "cassia_run"))
+    if (spinup_days > 0) cassia_step_cpp(ptr, as.integer(spinup_days))   # the handle starts at the real start
+    return(structure(list(ptr = ptr, dates = as.Date(weather$dates), offset = spinup_days), class = "cassia_run"))
   }
 
   if (soil) {
@@ -736,13 +761,54 @@ CASSIA_cpp <- function(
                       Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance, trenching_year,
                       updated_settings)
   } else {
-    out <- CASSIA_yearly(start_year, end_year, weather, GPP_ref_in,
+    out <- CASSIA_yearly(run_start, end_year, weather_run, GPP_ref_in,
                          pPREL, t(parameters), common, t(ratios), t(sperling), phydro_param, no_trees,
                          needle_mass_in,
                          Throughfall, surplus_c, nitrogen_change, nitrogen_contrast, nitrogen_balance,
                          updated_settings)
+    if (spinup_days > 0) out <- cassia_drop_spinup(out, nrow(weather_run), spinup_days)
   }
 
   return(out)
+}
+
+# Spin-up of the standard path (see the Spin-up section of ?CASSIA_cpp; 2026-12-08,
+# tested 2026-12-07 against no spin-up and a grow-in design: the pools converge in about 10 years; 20 chosen).
+# Change these to change the spin-up; CASSIA_SPINUP_YEARS = 0 switches it off.
+CASSIA_SPINUP_YEARS <- 20L   # years of spin-up before the first year of the weather
+CASSIA_SPINUP_CYCLE <- 10L   # the spin-up repeats the first CASSIA_SPINUP_CYCLE years of the weather
+
+# Spin-up weather: the first `cycle` years of `weather` repeated in calendar order into the `years` years
+# before it (day of year kept; 29 February dropped, or 28 February repeated for a leap year), then `weather`.
+cassia_spinup_weather <- function(weather, years, cycle) {
+  y0 <- as.integer(format(as.Date(weather$dates[1]), "%Y"))
+  n_real <- length(unique(format(as.Date(weather$dates), "%Y")))
+  src_years <- y0 + 0:(min(cycle, n_real) - 1)
+  out <- vector("list", years)
+  for (i in seq_len(years)) {
+    target <- y0 - years + i - 1
+    src <- weather[format(as.Date(weather$dates), "%Y") == src_years[(i - 1) %% length(src_years) + 1], , drop = FALSE]
+    src <- src[format(as.Date(src$dates), "%m-%d") != "02-29", , drop = FALSE]
+    days <- seq(as.Date(sprintf("%d-01-01", target)), as.Date(sprintf("%d-12-31", target)), by = "day")
+    if (length(days) == 366) src <- src[c(1:59, 59, 60:365), , drop = FALSE]
+    src$dates <- days
+    out[[i]] <- src
+  }
+  w <- rbind(do.call(rbind, out), weather)
+  rownames(w) <- NULL
+  w
+}
+
+# Drop the spin-up days from the daily output tables of CASSIA_yearly.
+cassia_drop_spinup <- function(out, total_days, spinup_days) {
+  keep <- (spinup_days + 1):total_days
+  for (n in names(out)) {
+    if (is.data.frame(out[[n]]) && nrow(out[[n]]) == total_days) {
+      df <- out[[n]][keep, , drop = FALSE]
+      rownames(df) <- NULL
+      out[[n]] <- df
+    }
+  }
+  out
 }
 

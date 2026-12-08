@@ -622,6 +622,15 @@ struct Settings {
   // behind this switch (2026-11-20).
   bool growth_proxy_height = true;
 
+  // Spin-up at fixed tree size (2026-12-08). The first spinup_years years of
+  // the weather are a spin-up: at the start of each of them, and of the first
+  // year after them, height and diameter are reset to h0 / D0, so the tree
+  // keeps its initial size while needle cohorts, roots, mycorrhiza, storage
+  // and soil water evolve. Set by CASSIA_cpp() from the constant
+  // CASSIA_SPINUP_YEARS (R/CASSIA_cpp.R), which also builds the spin-up
+  // weather and drops those years from the outputs. 0: no spin-up.
+  int spinup_years = 0;
+
   // Makela & Valentine (2020) pipe-model correction for root growth,
   // referenced against leaf mass via the pipe model's own ratio
   // (Ch.4, Eq. 4.13: W_r = alpha_r * W_f) - see growth.cpp's root
