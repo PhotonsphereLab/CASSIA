@@ -347,7 +347,14 @@ static void cassia_init(CassiaRun& run,
   run.surplus_c = surplus_c;
   run.nitrogen_change = nitrogen_change;
   run.nitrogen_contrast = nitrogen_contrast;
-  run.nitrogen_balance = parameters.nitrogen_balance0;
+  // Seeded from the tree's own initial C pool and whole-tree C:N ratio
+  // (2026-12-08), not the flat, unsourced nitrogen_balance0 = 25 this
+  // replaces (parameters.nitrogen_balance0 is kept in the parameter table
+  // for provenance but no longer read here - orchimic task #1 follow-on):
+  // 10% more N than sugar0+starch0 worth of carbon would need at
+  // theta_N_all's N:C ratio, i.e. a real kg-N quantity tied to the tree's
+  // own starting carbon instead of an arbitrary number unrelated to it.
+  run.nitrogen_balance = 1.1 * parameters.theta_N_all * (parameters.sugar0 + parameters.starch0);
   run.parSite = std::move(parSite);
   run.parGPP = std::move(parGPP);
   run.parET = std::move(parET);

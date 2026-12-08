@@ -192,7 +192,8 @@ uptake_structre nitrogen_uptake(double N,
                                 double mycorrhizal_nitrogen_demand,
                                 bool mycorrhiza_passive,
                                 bool mycorrhiza_on,
-                                double mycorrhized_fraction) {
+                                double mycorrhized_fraction,
+                                double no_trees) {
 
   double uptake_capacity_constant = 0.1;
   double root_exploration = 0.0017;
@@ -211,6 +212,28 @@ uptake_structre nitrogen_uptake(double N,
    */
   double effective_soil_depth = 0.25; // m, Franklin (2014) SI Table S1
 
+  /*
+   * Franklin (2014)'s B (root/EMF biomass) is per unit GROUND area (gC
+   * m-2, SI Table S1), not CASSIA's native per-tree standing biomass (kg
+   * C/tree) - converted here via stand density (no_trees, trees/ha) before
+   * applying the areal uptake-capacity formula, then the resulting areal
+   * rate (gN m-2 d-1) is converted back to a per-tree rate (kg N tree-1
+   * d-1) afterwards. Same per-tree <-> per-ground-area conversion already
+   * required for fAPAR/LAI (leaf_area_from_leaf_mass) and no_trees itself
+   * elsewhere in this codebase - missing it here inflated total uptake
+   * ~8-9x above Korhonen (2013)'s real per-tree range while leaving
+   * root-only uptake ~2 orders of magnitude below it (orchimic task #1):
+   * because the second saturating step (eq. 1, N availability) is
+   * nonlinear in B, feeding in the wrong-scale biomass doesn't just scale
+   * uptake by a constant factor, it puts the model in the wrong regime
+   * (biomass-limited instead of N-limited). Confirmed on a real 1998-2016
+   * Hyde run - see manuscript/nitrogen_uptake/nitrogen_uptake.Rmd.
+   */
+  double trees_per_m2 = no_trees / 10000.0;
+  double kgC_tree_to_gC_m2 = 1000.0 * trees_per_m2;
+  double mycorrhizal_biomass_areal = mycorrhizal_biomass * kgC_tree_to_gC_m2;
+  double root_biomass_areal = root_biomass * kgC_tree_to_gC_m2;
+
   // mycorrhiza_on (2026-12-07, Settings.mycorrhiza - previously read but
   // never actually checked anywhere in src/*.cpp, a dead toggle): when
   // FALSE, there is no fungal partner at all, so ectomycorrhizal uptake/
@@ -219,16 +242,21 @@ uptake_structre nitrogen_uptake(double N,
   // share of root_biomass does its own uptake - the colonized share
   // relies on the fungus instead (Helmisaari et al. 2009, see
   // final_parameters.h's mycorrhized_fraction comment).
-  double ectomycorrhizal_uptake_capacity = mycorrhiza_on
-    ? mycorrhizal_biomass * (uptake_capacity_constant * N * mycelial_exploration)/(uptake_capacity_constant + N * mycelial_exploration)
+  double ectomycorrhizal_uptake_capacity_areal = mycorrhiza_on
+    ? mycorrhizal_biomass_areal * (uptake_capacity_constant * N * mycelial_exploration)/(uptake_capacity_constant + N * mycelial_exploration)
     : 0.0;
-  double ectomycorrhizal_uptake = mycorrhiza_on
-    ? ectomycorrhizal_uptake_capacity * (N * effective_soil_depth) / (ectomycorrhizal_uptake_capacity + N * effective_soil_depth)
+  double ectomycorrhizal_uptake_areal = mycorrhiza_on
+    ? ectomycorrhizal_uptake_capacity_areal * (N * effective_soil_depth) / (ectomycorrhizal_uptake_capacity_areal + N * effective_soil_depth)
     : 0.0;
 
   double root_uptake_fraction = mycorrhiza_on ? (1.0 - mycorrhized_fraction) : 1.0;
-  double root_uptake_capacity = root_uptake_fraction * root_biomass * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
-  double root_uptake = root_uptake_capacity * (N * effective_soil_depth) / (root_uptake_capacity + N * effective_soil_depth);
+  double root_uptake_capacity_areal = root_uptake_fraction * root_biomass_areal * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
+  double root_uptake_areal = root_uptake_capacity_areal * (N * effective_soil_depth) / (root_uptake_capacity_areal + N * effective_soil_depth);
+
+  // gN m-2 d-1 -> kg N tree-1 d-1
+  double gN_m2_to_kgN_tree = 1.0 / trees_per_m2 / 1000.0;
+  double ectomycorrhizal_uptake = ectomycorrhizal_uptake_areal * gN_m2_to_kgN_tree;
+  double root_uptake = root_uptake_areal * gN_m2_to_kgN_tree;
 
   double ectomycorrhizal_transfer = 0.0;
   if (mycorrhiza_on) {
@@ -925,7 +953,8 @@ void sugar_model(int day,
                                mycorrhizal_nitrogen_demand,
                                mycorrhiza_passive,
                                mycorrhiza_on,
-                               parameters.mycorrhized_fraction);
+                               parameters.mycorrhized_fraction,
+                               parameters.no_trees);
 
     }
   } else {
@@ -1056,7 +1085,8 @@ void sugar_model(int day,
                                  mycorrhizal_nitrogen_demand,
                                  mycorrhiza_passive,
                                  mycorrhiza_on,
-                                 parameters.mycorrhized_fraction);
+                                 parameters.mycorrhized_fraction,
+                                 parameters.no_trees);
       }
     }
 
