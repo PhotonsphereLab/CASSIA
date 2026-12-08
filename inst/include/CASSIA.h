@@ -42,6 +42,18 @@ double storage_update(double alfa, double sugar, double starch, double Wala);
 // running peak, not a once-per-year lagged value.
 double makela_loss_boost_factor(double X_bal, double X_current, double tau);
 
+// Hagenbo et al. (2019, J. Ecology 107:2808-2822) empirical extraradical
+// mycelium (ERM) turnover model, fitted across a real Pinus sylvestris
+// chronosequence (12-158 years): turnover rate mu = 10.403*exp(-0.033*age)
+// per year, i.e. turnover TIME (years) = 1/mu. Replaces the previous flat,
+// static mycorrhiza_turnover_years reading (orchimic task #12, 2026-12-08)
+// with a real, independently-sourced, age-varying one - not fitted against
+// Wallander et al. (2001)'s biomass-ratio data, a different paper/measure
+// entirely. stand_age_years is floored at 1 (the regression isn't meant to
+// extrapolate to age <= 0, and exp(-0.033*age) would otherwise grow for
+// negative age instead of erroring).
+double mycorrhiza_turnover_years_from_age(int stand_age_years);
+
 /*
  * PRELES
  */
@@ -297,6 +309,7 @@ repola_out repola(double diameter, double height, CASSIA_parameters parameters);
 
 void actual_growth(int day,
                    int days_gone,
+                   int year,
                    const CASSIA_parameters& parameters,
                    const CASSIA_common& common,
                    const carbo_tracker& storage,

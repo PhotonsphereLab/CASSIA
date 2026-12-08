@@ -2,6 +2,7 @@
 
 void actual_growth(int day,
                    int days_gone,
+                   int year,
                    const CASSIA_parameters& parameters,
                    const CASSIA_common& common,
                    const carbo_tracker& storage,
@@ -265,7 +266,13 @@ void actual_growth(int day,
       daily_turnover_fraction = (1.0 / parameters.root_lifetime) / 183.0;
     }
     if (day_of_year >= 121.0 && day_of_year <= 350.0) {
-      myco_daily_turnover_fraction = (1.0 / parameters.mycorrhiza_turnover_years) / 230.0;
+      // mycorrhiza_turnover_years_from_age() (2026-12-08, orchimic task
+      // #12) - real stand age via Hagenbo et al. (2019)'s empirical ERM
+      // turnover-vs-age model, same as growth.cpp's LM - see that file's
+      // comment. The static mycorrhiza_turnover_years parameter is kept
+      // for provenance but no longer read here.
+      int stand_age_years = year - (int)std::lround(parameters.stand_planting_year);
+      myco_daily_turnover_fraction = (1.0 / mycorrhiza_turnover_years_from_age(stand_age_years)) / 230.0;
     }
 
     // Pipe-model litter boost (mirrors needle litter's litter_boost_today,

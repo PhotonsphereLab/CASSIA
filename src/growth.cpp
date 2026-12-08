@@ -59,6 +59,12 @@ double makela_loss_boost_factor(double X_bal, double X_current, double tau) {
   return std::min(max_boost, std::pow(X_current / X_bal, tau));
 }
 
+double mycorrhiza_turnover_years_from_age(int stand_age_years) {
+  int age = std::max(stand_age_years, 1);
+  double mu_per_year = 10.403 * std::exp(-0.033 * age); // Hagenbo et al. (2019)
+  return 1.0 / mu_per_year;
+}
+
 // Tested uncapped (2026-11-04) and reverted: without makela_control_factor's
 // own cap, C_N_year/litter_boost_year together swing the pool between
 // exactly 0 and ~1e15 within a few years. That cap on GROWTH stays
@@ -606,7 +612,14 @@ void growth(int day,
   // reusing LR itself. Computed once here (both branches), independent of
   // root_as_Ding, since mycorrhiza doesn't need to replicate root's
   // Ding-branch-specific rate formula either.
-  double LM = parameters.LM0 / parameters.mycorrhiza_turnover_years;
+  //
+  // mycorrhiza_turnover_years itself (2026-12-08, orchimic task #12) is now
+  // computed from real stand age via mycorrhiza_turnover_years_from_age()
+  // (Hagenbo et al. 2019's empirical ERM turnover-vs-age model) instead of
+  // read as a flat, static parameter - the static reading is kept in the
+  // parameter table for provenance but no longer used here.
+  int stand_age_years = year - (int)std::lround(parameters.stand_planting_year);
+  double LM = parameters.LM0 / mycorrhiza_turnover_years_from_age(stand_age_years);
 
   if (boolsettings.root_as_Ding) {
     double fib_coef = 0.25;                                  // 0.25, 2.3  # Determines the proportion of fibrous roots (1 leads to 37 % of fibrous roots, 0.25 to 13 % of fibrous roots and 2.3 to 63 % of fibrous roots)

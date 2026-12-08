@@ -433,6 +433,19 @@ parameters_p[100,] <- c(650, 1010, 1010) # no_trees
 # checked.
 parameters_p[101,] <- c(0.90, 0.90, 0.90) # mycorrhized_fraction
 
+# Row 102 (2026-12-08): stand_planting_year - used with the simulation's
+# own calendar year (growth.cpp/actual_growth.cpp) to compute stand age,
+# which now drives mycorrhiza_turnover_years dynamically (see
+# mycorrhiza_turnover_years_from_age(), growth.cpp/CASSIA.h) instead of
+# that parameter's own flat, static reading - orchimic task #12.
+# Hyytiälä (Hyde)'s SMEAR II Scots pine stand was established in 1962
+# (University of Helsinki SMEAR II site documentation,
+# atm.helsinki.fi/smear/smear-ii) - real, confirmed. Lettosuo/Väriö left at
+# the same value as a placeholder - no real establishment-year data on
+# hand for either, same convention as several rows above (e.g.
+# d_increment's Väriö placeholder).
+parameters_p[102,] <- c(1962, 1962, 1962) # stand_planting_year
+
 row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R", "sR0", "sRc", "growth.myco", "root.lifetime",
 "HH0", "sH0", "LH", "LH0", "sHc", "sN0", "LN", "LN0", "sNc", "HN0", "sD0.Trad", "LD", "LD0", "sDc", "sDc.T.count",
 "tau.Ee", "tau.El", "tau.We", "tau.Wl", "tau.GPP", "Uggla", "sB0", "sBc", "LB",
@@ -447,7 +460,7 @@ row.names(parameters_p) <- c("Q10.N", "Rm.NR", "Q10.S", "Rm.S", "Q10.R", "Rm.R",
 "retrans_needles", "retrans_roots", "retrans_myco",
 "omega_litter", "alpha_litter", "xi_offset_litter", "root_turnover_years", "d_increment", "mycorrhiza_turnover_years",
 "theta_N_bud", "theta_N_wall", "theta_N_height", "theta_N_all", "sM0", "sMc", "LM0", "nitrogen_balance0", "no_trees",
-"mycorrhized_fraction")
+"mycorrhized_fraction", "stand_planting_year")
 save(parameters_p, file = paste0(data.direct, "/parameters_p.RData"))
 
 ######

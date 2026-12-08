@@ -877,7 +877,7 @@ static void cassia_step(CassiaRun& run) {
        * Actual growth
        */
 
-      actual_growth(day, days_gone,
+      actual_growth(day, days_gone, year,
                     parameters, common,
                     storage_term, photosynthesis,
                     tree_state,
