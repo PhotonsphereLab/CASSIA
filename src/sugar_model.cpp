@@ -254,14 +254,30 @@ uptake_structre nitrogen_uptake(double N,
   // assumes a functioning fungal partner actually exists at that scale.
   // When standing mycorrhizal_biomass can't support that (e.g. after the
   // collapse found in task #17 - mycorrhiza_biomass << root_biomass),
-  // capping the colonized share at the real mycorrhizal:root biomass ratio
-  // instead gives root back its own direct uptake capacity rather than
-  // assuming 90% is handled by a fungal partner that barely exists -
-  // previously left root_uptake_fraction pinned at 0.1 regardless, making
-  // total uptake too low exactly when the tree could least afford it
-  // (part of the root-biomass death-spiral feedback found the same day).
+  // capping the colonized share gives root back its own direct uptake
+  // capacity rather than assuming 90% is handled by a fungal partner that
+  // barely exists - previously left root_uptake_fraction pinned at 0.1
+  // regardless, making total uptake too low exactly when the tree could
+  // least afford it (part of the root-biomass death-spiral found the
+  // same day). First version of this cap used the raw mycorrhizal:root
+  // BIOMASS ratio, which ignores Franklin (2014)'s own ~294x exploration-
+  // efficiency advantage for mycorrhiza (mycelial_exploration/
+  // root_exploration) - a thin-but-nonzero myco biomass could still be
+  // outcompeted by root's much larger raw biomass at its far lower
+  // per-unit efficiency, making root uptake dominant with no real
+  // dependence on mycorrhizal biomass (confirmed: 67% root/33% myco over
+  // a real 19-year run, the wrong way round for Franklin's low-N regime).
+  // Capping by each pathway's uptake-capacity-equivalent instead (biomass
+  // x its own exploration efficiency - literally the soil volume each
+  // pathway can explore) keeps mycorrhiza's efficiency advantage intact:
+  // root only reclaims capacity once mycorrhiza's biomass is genuinely too
+  // small to matter, not just smaller than root's own.
+  double root_capacity_equivalent = root_biomass * root_exploration;
   double mycorrhized_fraction_effective = mycorrhiza_on
-    ? std::min(mycorrhized_fraction, root_biomass > 0.0 ? mycorrhizal_biomass / root_biomass : 0.0)
+    ? std::min(mycorrhized_fraction,
+               root_capacity_equivalent > 0.0
+                 ? (mycorrhizal_biomass * mycelial_exploration) / root_capacity_equivalent
+                 : 0.0)
     : 0.0;
   double root_uptake_fraction = mycorrhiza_on ? (1.0 - mycorrhized_fraction_effective) : 1.0;
   double root_uptake_capacity_areal = root_uptake_fraction * root_biomass_areal * (uptake_capacity_constant * N * root_exploration)/(uptake_capacity_constant + N * root_exploration);
