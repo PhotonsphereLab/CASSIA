@@ -347,7 +347,32 @@ static void cassia_init(CassiaRun& run,
   run.surplus_c = surplus_c;
   run.nitrogen_change = nitrogen_change;
   run.nitrogen_contrast = nitrogen_contrast;
-  run.nitrogen_balance = parameters.nitrogen_balance0;
+  // nitrogen_change = FALSE: seed at the original flat nitrogen_balance0
+  // (still 25 in the parameter table) - deliberately far above anything
+  // nitrogen_storage() could ever compare it against, so it can never
+  // throttle growth or read as a misleadingly small number in output when
+  // the N system isn't even engaged.
+  //
+  // nitrogen_change = TRUE (2026-12-08, orchimic task #1 follow-on):
+  // the first attempt here (1.1 * theta_N_all * (sugar0+starch0), tied to
+  // the tree's own tiny day-0 carbon reserve) was directionally right -
+  // it made the capacity gate genuinely bind for the first time - but
+  // starved the tree outright at some AvailableN values, since that
+  // reserve doesn't scale with what growth can actually draw on once
+  // unthrottled. Reseeded instead from Korhonen et al. (2013)'s own
+  // measured annual N retranslocation flux at this exact site (Sect.
+  // 3.6.2-3.6.3, ~24 kg N/ha/yr resorbed from senescing needles/leaves
+  // before litterfall and carried into storage) - the real biological
+  // analogue of "the N buffer carried over winter and spent on next
+  // year's growth", not the mostly-immobile standing biomass N pool
+  // (wood/bark N has multi-decade to centuries residence times per the
+  // same paper). Same table retrans_needles = 0.73 already comes from.
+  // Converted to per-tree via no_trees, same conversion task #1's own fix
+  // uses for nitrogen_uptake().
+  double annual_N_retranslocation_per_ha = 24.0; // kg N/ha/yr, Korhonen et al. (2013)
+  run.nitrogen_balance = nitrogen_change
+    ? annual_N_retranslocation_per_ha / parameters.no_trees
+    : parameters.nitrogen_balance0;
   run.parSite = std::move(parSite);
   run.parGPP = std::move(parGPP);
   run.parET = std::move(parET);
@@ -860,7 +885,7 @@ static void cassia_step(CassiaRun& run) {
        * Actual growth
        */
 
-      actual_growth(day, days_gone,
+      actual_growth(day, days_gone, year,
                     parameters, common,
                     storage_term, photosynthesis,
                     tree_state,

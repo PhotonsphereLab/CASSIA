@@ -253,6 +253,24 @@ struct CASSIA_parameters {
   // specific colonization data checked.
   double mycorrhized_fraction;
 
+  // Calendar year the stand was established (2026-12-08) - used with the
+  // simulation's own current year to compute stand age, which now drives
+  // mycorrhiza_turnover_years_from_age() (growth.cpp/CASSIA.h) instead of
+  // the flat, static mycorrhiza_turnover_years reading below - orchimic
+  // task #12. Hyde = 1962, Hyytiälä's real SMEAR II Scots pine stand
+  // establishment year (University of Helsinki SMEAR II site
+  // documentation); Lettosuo/Väriö share the same value as a placeholder,
+  // no real establishment-year data on hand for either.
+  double stand_planting_year;
+
+  // Half-saturation constant (kg N) for nitrogen_transfer_from_mycorrhiza()
+  // (sugar_model.cpp) - the fraction of mycorrhiza's available nitrogen
+  // (standing balance + today's fresh capture) exported to the tree each
+  // day, orchimic task #17 fix, 2026-12-08. No independent literature
+  // source - fitted against Wallander et al. (2001)'s observed ECM:root
+  // biomass ratio (1-2) instead, same target as mycorrhiza_turnover_years.
+  double mycorrhiza_N_half_saturation;
+
   // theta_N_needles/roots/myco: kg N/kg C (2026-12-03) - multiply directly
   // against a kg-C growth/litter amount for kg N. Previously mg N/g dry
   // mass (the literature's own units); see data-raw/building_data.R.
